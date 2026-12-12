@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
+    background-color: #FDF6EE;
+    color: #24140E;
+  }
+}
+
+/* Grid tipis khas latar poster QR Gogs Coffee */
+.poster-grid-bg {
+  background-color: #FCEEE2;
+  background-image:
+    linear-gradient(to right, rgba(217, 155, 82, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(217, 155, 82, 0.16) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Animasi highlight saat ulasan baru masuk lewat SSE */
+@keyframes reviewArrival {
+  0% {
+    transform: translateY(-8px);
+    box-shadow: 0 0 0 3px rgba(200, 125, 85, 0.55), 0 12px 28px -8px rgba(122, 28, 28, 0.25);
+    background-color: #FFF4E6;
+  }
+  65% {
+    transform: translateY(0);
+    box-shadow: 0 0 0 2px rgba(200, 125, 85, 0.35), 0 4px 14px -4px rgba(122, 28, 28, 0.12);
+    background-color: #FFF9F2;
+  }
+  100% {
+    transform: translateY(0);
+    box-shadow: 0 2px 12px -2px rgba(36, 20, 14, 0.06);
+    background-color: #FFFFFF;
+  }
+}
+
+.animate-review-arrival {
+  animation: reviewArrival 3.6s ease-out forwards;
+}
+
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Scrollbar halus */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #FDF6EE;
+}
+::-webkit-scrollbar-thumb {
+  background: #DFCBB5;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #C87D55;
+}
+
+/* Mode cetak khusus Poster QR Review agar siap dipajang di meja kasir */
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-poster-wrapper {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .print-poster-card {
+    box-shadow: none !important;
+    border: 1px solid #EFE2D3 !important;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

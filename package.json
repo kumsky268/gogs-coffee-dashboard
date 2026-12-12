@@ -1,0 +1,19 @@
+{
+  "name": "gogs-coffee-review-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dashboard Review Google Maps Real-Time — Gogs Coffee (Proyek Kuliah Sistem Informasi, biaya operasional Rp 0)",
+  "scripts": {
+    "setup": "npm install && npm install --prefix backend && npm install --prefix frontend && npm run playwright:install",
+    "playwright:install": "npm run playwright:install --prefix backend",
+    "dev": "concurrently -n BACKEND,FRONTEND -c yellow,cyan \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "build": "npm run build --prefix backend && npm run build --prefix frontend",
+    "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix frontend",
+    "start": "npm run start --prefix backend",
+    "scrape:test": "npm run scrape:test --prefix backend",
+    "scrape:login": "npm run scrape:login --prefix backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

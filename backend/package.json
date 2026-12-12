@@ -1,0 +1,36 @@
+{
+  "name": "gogs-review-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend Express + Playwright scraper + SQLite + SSE untuk Dashboard Review Gogs Coffee",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "scrape:test": "tsx src/test-scrape.ts",
+    "scrape:login": "tsx src/login-google.ts",
+    "playwright:install": "playwright install chromium"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "playwright": "^1.66.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true,
+    "esbuild@0.28.2": true
+  }
+}
