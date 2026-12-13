@@ -4,6 +4,7 @@ import { fetchReviewsViaApify } from './apify';
 import { BACKEND_ROOT, config, getSettings } from './config';
 import {
   addLog,
+  attachQrOrigins,
   countReviews,
   deleteBySource,
   getLastScrapeLog,
@@ -255,11 +256,12 @@ export async function runSync(
     }
 
     // Pancarkan event ulasan baru ke seluruh client SSE yang sedang terbuka
-    if (newReviews.length > 0 && (!isInitial || newReviews.length <= 15)) {
+    const enrichedNew = newReviews.length > 0 ? attachQrOrigins(cid, newReviews) : [];
+    if (enrichedNew.length > 0 && (!isInitial || enrichedNew.length <= 15)) {
       broadcast('new-reviews', {
         source: 'live',
-        count: newReviews.length,
-        reviews: newReviews.slice(0, 15),
+        count: enrichedNew.length,
+        reviews: enrichedNew.slice(0, 15),
       });
     }
 
@@ -321,8 +323,9 @@ export function simulateNewReview(custom?: {
   if (custom?.rating && custom.rating >= 1 && custom.rating <= 5) raw.rating = Math.round(custom.rating);
   if (custom?.review_text !== undefined && custom.review_text.trim()) raw.review_text = custom.review_text.trim();
 
-  const review = buildReviewRecord(cid, raw, 'simulasi', now, now.toISOString());
-  insertReview(review);
+  const rawReview = buildReviewRecord(cid, raw, 'simulasi', now, now.toISOString());
+  insertReview(rawReview);
+  const review = attachQrOrigins(cid, [rawReview])[0];
 
   const logEntry = addLog({
     cid,
@@ -439,10 +442,11 @@ export async function runDirectApifySync(maxReviews = 15): Promise<{
     });
 
     if (newReviews.length > 0) {
+      const enrichedNew = attachQrOrigins(cid, newReviews);
       broadcast('new-reviews', {
         source: 'live',
-        count: newReviews.length,
-        reviews: newReviews.slice(0, 15),
+        count: enrichedNew.length,
+        reviews: enrichedNew.slice(0, 15),
       });
     }
 
@@ -511,10 +515,11 @@ export function importBulkReviews(rawInput: string): {
   });
 
   if (inserted > 0 && inserted <= 15) {
+    const enrichedNew = attachQrOrigins(cid, newReviews);
     broadcast('new-reviews', {
       source: 'live',
       count: inserted,
-      reviews: newReviews,
+      reviews: enrichedNew,
     });
   }
 

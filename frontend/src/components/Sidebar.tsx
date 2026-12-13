@@ -4,19 +4,24 @@ import {
   Coffee,
   Hash,
   LayoutDashboard,
+  LogOut,
   MessageSquareQuote,
   PieChart,
   QrCode,
   Settings,
+  ShieldCheck,
   Sparkles,
+  User,
   X,
 } from 'lucide-react';
-import type { NavTab } from '../types';
+import type { AccountUser, NavTab } from '../types';
 
 interface SidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   totalReviewsBadge?: number | null;
+  currentUser: AccountUser;
+  onLogout: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -35,9 +40,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onSelectTab,
   totalReviewsBadge,
+  currentUser,
+  onLogout,
   mobileOpen,
   onCloseMobile,
 }) => {
+  const isAdmin = currentUser.role === 'admin';
+  const visibleItems = isAdmin
+    ? MENU_ITEMS
+    : MENU_ITEMS.filter((item) => item.id !== 'pengaturan');
+
   return (
     <>
       {/* Backdrop layar kecil */}
@@ -84,7 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Daftar Menu */}
         <nav className="relative flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {MENU_ITEMS.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -122,8 +134,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </nav>
 
+        {/* Kartu Profil Login (Admin / User) + Tombol Keluar */}
+        <div className="relative border-t border-white/10 px-3.5 pt-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                  isAdmin ? 'bg-maroon text-white' : 'bg-caramel/25 text-caramel-gold'
+                }`}
+              >
+                {isAdmin ? <ShieldCheck className="h-4 w-4" /> : <User className="h-4 w-4" />}
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold text-white">
+                  {currentUser.display_name}
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-caramel-gold">
+                  {isAdmin ? 'Role: Admin' : 'Role: User (Viewer)'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="rounded-lg bg-white/10 p-1.5 text-[#E5D3C3] transition hover:bg-maroon hover:text-white"
+              title="Keluar (Logout)"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
         {/* Footer Info Proyek Kuliah */}
-        <div className="relative border-t border-white/10 p-3.5">
+        <div className="relative p-3.5">
           <div className="rounded-xl border border-caramel/25 bg-espresso-light/90 p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-caramel-gold">

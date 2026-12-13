@@ -13,17 +13,22 @@ import {
   RefreshCw,
   Save,
   Settings,
+  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
   Upload,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import type {
+  AccountUser,
   Analytics,
   GoogleAuthStatus,
   ScrapeLog,
   SettingsPayload,
   SyncState,
+  UserRole,
 } from '../types';
 
 interface SettingsViewProps {
@@ -32,6 +37,16 @@ interface SettingsViewProps {
   authStatus: GoogleAuthStatus | null;
   logs: ScrapeLog[];
   analytics: Analytics;
+  currentUser: AccountUser;
+  users: AccountUser[];
+  onCreateUser: (payload: {
+    username: string;
+    displayName: string;
+    password: string;
+    role: UserRole;
+  }) => Promise<void>;
+  onDeleteUser: (id: number) => Promise<void>;
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   onSaveSettings: (payload: {
     cid: string;
     qrUrl: string;
@@ -98,6 +113,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   authStatus,
   logs,
   analytics,
+  currentUser,
+  users,
+  onCreateUser,
+  onDeleteUser,
+  onChangePassword,
   onSaveSettings,
   onSaveApifyToken,
   onToggleApifyAutoSync,
@@ -137,6 +157,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     'Kopi susu gula arennya enak banget, WiFi kenceng dan colokan banyak buat nugas malam, cuma parkir motor agak sempit.'
   );
   const [simBusy, setSimBusy] = useState(false);
+
+  // Manajemen Akun Pengguna & Ubah Password
+  const [newUsername, setNewUsername] = useState('');
+  const [newDisplayName, setNewDisplayName] = useState('');
+  const [newUserPass, setNewUserPass] = useState('');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('user');
+  const [userBusy, setUserBusy] = useState(false);
+  const [curPass, setCurPass] = useState('');
+  const [nextPass, setNextPass] = useState('');
+  const [passBusy, setPassBusy] = useState(false);
 
   useEffect(() => {
     setCid(settings.cid);
@@ -810,6 +840,182 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ))
               )}
             </div>
+          </div>
+
+          {/* Manajemen Akun Pengguna (Admin & User) + Ubah Password */}
+          <div className="rounded-2xl border border-cream-border bg-white p-6 shadow-card">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-maroon-soft text-maroon">
+                <Users className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold text-espresso">
+                  Manajemen Akun Login (Role Admin &amp; User)
+                </h2>
+                <p className="text-[11.5px] text-espresso-muted">
+                  Kelola hak akses pengguna dashboard serta ubah password akun Anda ({currentUser.username})
+                </p>
+              </div>
+            </div>
+
+            {/* Daftar Akun */}
+            <div className="mt-4 space-y-2">
+              {users.map((u) => (
+                <div
+                  key={u.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-cream-border bg-cream/40 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-bold text-espresso">
+                      <span className="truncate">{u.display_name}</span>
+                      <span className="text-espresso-muted">(@{u.username})</span>
+                      {u.id === currentUser.id && (
+                        <span className="rounded bg-sentiment-posBg px-1.5 py-0.5 text-[10px] font-bold text-sentiment-pos">
+                          Anda
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase ${
+                        u.role === 'admin'
+                          ? 'bg-maroon text-white'
+                          : 'border border-cream-border bg-white text-espresso'
+                      }`}
+                    >
+                      {u.role === 'admin' && <ShieldCheck className="h-3 w-3" />}
+                      <span>{u.role}</span>
+                    </span>
+                    {u.id !== currentUser.id && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteUser(u.id)}
+                        className="rounded-lg p-1 text-espresso-muted hover:bg-sentiment-negBg hover:text-sentiment-neg"
+                        title={`Hapus akun ${u.username}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Form Tambah Akun Baru */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setUserBusy(true);
+                try {
+                  await onCreateUser({
+                    username: newUsername,
+                    displayName: newDisplayName || newUsername,
+                    password: newUserPass,
+                    role: newUserRole,
+                  });
+                  setNewUsername('');
+                  setNewDisplayName('');
+                  setNewUserPass('');
+                  setNewUserRole('user');
+                } finally {
+                  setUserBusy(false);
+                }
+              }}
+              className="mt-4 border-t border-cream-border pt-4"
+            >
+              <div className="text-xs font-bold text-espresso">Tambah Akun Baru</div>
+              <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="Username (tanpa spasi)"
+                  className="rounded-xl border border-cream-border bg-cream/50 px-3 py-2 text-xs font-medium text-espresso focus:border-caramel focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={newDisplayName}
+                  onChange={(e) => setNewDisplayName(e.target.value)}
+                  placeholder="Nama Tampilan"
+                  className="rounded-xl border border-cream-border bg-cream/50 px-3 py-2 text-xs font-medium text-espresso focus:border-caramel focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newUserPass}
+                  onChange={(e) => setNewUserPass(e.target.value)}
+                  placeholder="Password (min. 6 karakter)"
+                  className="rounded-xl border border-cream-border bg-cream/50 px-3 py-2 text-xs font-medium text-espresso focus:border-caramel focus:bg-white focus:outline-none"
+                />
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as UserRole)}
+                  aria-label="Pilih role akun baru"
+                  className="rounded-xl border border-cream-border bg-white px-3 py-2 text-xs font-bold text-espresso focus:border-caramel focus:outline-none"
+                >
+                  <option value="user">Role: User (Viewer Analitik)</option>
+                  <option value="admin">Role: Admin (Akses Penuh)</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={userBusy}
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-espresso px-3.5 py-2 text-xs font-bold text-white hover:bg-espresso-light disabled:opacity-60"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>{userBusy ? 'Menambahkan...' : 'Tambah Akun'}</span>
+              </button>
+            </form>
+
+            {/* Form Ubah Password Sendiri */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPassBusy(true);
+                try {
+                  await onChangePassword(curPass, nextPass);
+                  setCurPass('');
+                  setNextPass('');
+                } finally {
+                  setPassBusy(false);
+                }
+              }}
+              className="mt-4 border-t border-cream-border pt-4"
+            >
+              <div className="text-xs font-bold text-espresso">
+                Ubah Password Akun Anda (@{currentUser.username})
+              </div>
+              <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input
+                  type="password"
+                  required
+                  value={curPass}
+                  onChange={(e) => setCurPass(e.target.value)}
+                  placeholder="Password saat ini"
+                  className="rounded-xl border border-cream-border bg-cream/50 px-3 py-2 text-xs font-medium text-espresso focus:border-caramel focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={nextPass}
+                  onChange={(e) => setNextPass(e.target.value)}
+                  placeholder="Password baru (min. 6 karakter)"
+                  className="rounded-xl border border-cream-border bg-cream/50 px-3 py-2 text-xs font-medium text-espresso focus:border-caramel focus:bg-white focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={passBusy}
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-maroon px-3.5 py-2 text-xs font-bold text-white hover:bg-maroon-dark disabled:opacity-60"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>{passBusy ? 'Menyimpan...' : 'Simpan Password Baru'}</span>
+              </button>
+            </form>
           </div>
         </div>
       </div>

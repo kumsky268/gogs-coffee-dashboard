@@ -1,10 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, BellRing, CheckCircle2, RefreshCw, Star, X } from 'lucide-react';
 import {
+  changePasswordApi,
+  clearAuthToken,
   clearDemoReviewsApi,
   clearGoogleLoginApi,
+  clearQrScansApi,
+  createManagedUserApi,
+  deleteManagedUserApi,
+  fetchCurrentAccountApi,
   fetchDashboard,
   getExportCsvUrl,
+  getSseStreamUrl,
   importBulkReviewsApi,
   loadDemoSeedApi,
   openGoogleLoginApi,
@@ -17,6 +24,7 @@ import {
 } from './api';
 import { AspectsView } from './components/AspectsView';
 import { KeywordsView } from './components/KeywordsView';
+import { LoginView } from './components/LoginView';
 import { OverviewView } from './components/OverviewView';
 import { PosterQrView } from './components/PosterQrView';
 import { ReviewsView } from './components/ReviewsView';
@@ -25,13 +33,16 @@ import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import type {
+  AccountUser,
   AspectKey,
   DashboardPayload,
   NavTab,
+  QrScan,
   RangeKey,
   Review,
   Sentiment,
   SyncState,
+  UserRole,
 } from './types';
 
 interface ToastItem {
@@ -44,6 +55,8 @@ interface ToastItem {
 }
 
 export const App: React.FC = () => {
+  const [currentUser, setCurrentUser] = useState<AccountUser | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -55,6 +68,7 @@ export const App: React.FC = () => {
   const [activeSentiment, setActiveSentiment] = useState<Sentiment | null>(null);
   const [activeAspect, setActiveAspect] = useState<AspectKey | null>(null);
   const [activeRating, setActiveRating] = useState<number | null>(null);
+  const [activeOrigin, setActiveOrigin] = useState<'qr' | 'direct' | null>(null);
   const [sortBy, setSortBy] = useState<'terbaru' | 'terlama' | 'rating_tinggi' | 'rating_rendah'>('terbaru');
 
   // Data dashboard & status koneksi
@@ -118,6 +132,7 @@ export const App: React.FC = () => {
       sentiment: activeSentiment,
       aspect: activeTab === 'ulasan' ? activeAspect : null,
       rating: activeTab === 'ulasan' ? activeRating : null,
+      origin: activeTab === 'ulasan' ? activeOrigin : null,
       sort: activeTab === 'ulasan' ? sortBy : 'terbaru',
     }),
     [
@@ -128,6 +143,7 @@ export const App: React.FC = () => {
       activeTab,
       activeAspect,
       activeRating,
+      activeOrigin,
       sortBy,
     ]
   );
@@ -149,14 +165,47 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  // Cek sesi login tersimpan saat aplikasi dibuka
   useEffect(() => {
+    let mounted = true;
+    fetchCurrentAccountApi()
+      .then((u) => {
+        if (mounted) setCurrentUser(u);
+      })
+      .finally(() => {
+        if (mounted) setAuthChecking(false);
+      });
+
+    const handleExpired = () => {
+      setCurrentUser(null);
+      setData(null);
+    };
+    window.addEventListener('gogs-auth-expired', handleExpired);
+    return () => {
+      mounted = false;
+      window.removeEventListener('gogs-auth-expired', handleExpired);
+    };
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    clearAuthToken();
+    setCurrentUser(null);
+    setData(null);
+    setActiveTab('overview');
+  }, []);
+
+  const isAdmin = currentUser?.role === 'admin';
+
+  useEffect(() => {
+    if (!currentUser) return;
     loadDashboard(queryParams, Boolean(data));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryParams, loadDashboard]);
+  }, [currentUser, queryParams, loadDashboard]);
 
-  // Koneksi Real-Time Server-Sent Events (/api/stream)
+  // Koneksi Real-Time Server-Sent Events (/api/stream) setelah login
   useEffect(() => {
-    const es = new EventSource('/api/stream');
+    if (!currentUser) return;
+    const es = new EventSource(getSseStreamUrl());
 
     es.onopen = () => {
       setSseConnected(true);
@@ -246,10 +295,39 @@ export const App: React.FC = () => {
       loadDashboard(queryRef.current, true);
     });
 
+    es.addEventListener('qr-updated', (evt) => {
+      try {
+        const parsed = JSON.parse((evt as MessageEvent).data) as {
+          type: 'scan' | 'checkin' | 'cleared';
+          scan?: QrScan;
+        };
+        if (parsed.type === 'scan' && parsed.scan) {
+          pushToast({
+            type: 'success',
+            title: 'Pengunjung Baru Memindai Poster QR!',
+            subtitle: `Perangkat ${parsed.scan.device_type} sedang membuka Halaman Sapaan Gogs Coffee.`,
+          });
+        } else if (parsed.type === 'checkin' && parsed.scan) {
+          pushToast({
+            type: 'success',
+            title: parsed.scan.visitor_name
+              ? `Check-in QR: ${parsed.scan.visitor_name}`
+              : 'Pengunjung Lanjut ke Google Maps',
+            subtitle: parsed.scan.visitor_name
+              ? `Ulasan baru dari ${parsed.scan.visitor_name} akan otomatis ditandai Terverifikasi QR.`
+              : 'Mencocokkan ulasan baru otomatis dalam jendela waktu 60 menit.',
+          });
+        }
+      } catch {
+        /* abaikan */
+      }
+      loadDashboard(queryRef.current, true);
+    });
+
     return () => {
       es.close();
     };
-  }, [loadDashboard, markHighlighted, pushToast]);
+  }, [currentUser, loadDashboard, markHighlighted, pushToast]);
 
   // Handler Tombol "Sync Sekarang"
   const handleManualSync = async () => {
@@ -541,16 +619,114 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleClearQrScans = async () => {
+    try {
+      const res = await clearQrScansApi();
+      await loadDashboard(queryRef.current, true);
+      pushToast({
+        type: 'success',
+        title: 'Riwayat Tes Scan QR Direset',
+        subtitle: `${res.removed} catatan scan uji coba telah dibersihkan.`,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Gagal mereset riwayat scan QR',
+        subtitle: (err as Error).message,
+      });
+    }
+  };
+
   const handleResetReviewFilters = () => {
     setActiveSentiment(null);
     setActiveAspect(null);
     setActiveRating(null);
+    setActiveOrigin(null);
     setActiveKeyword('');
     setSearchInput('');
     setSortBy('terbaru');
   };
 
+  const handleCreateUser = async (payload: {
+    username: string;
+    displayName: string;
+    password: string;
+    role: UserRole;
+  }) => {
+    try {
+      const res = await createManagedUserApi(payload);
+      await loadDashboard(queryRef.current, true);
+      pushToast({
+        type: 'success',
+        title: 'Akun Baru Berhasil Dibuat',
+        subtitle: `@${res.user.username} (${res.user.role.toUpperCase()}) siap digunakan.`,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Gagal Membuat Akun',
+        subtitle: (err as Error).message,
+      });
+    }
+  };
+
+  const handleDeleteUser = async (id: number) => {
+    try {
+      const res = await deleteManagedUserApi(id);
+      await loadDashboard(queryRef.current, true);
+      pushToast({
+        type: 'success',
+        title: 'Akun Dihapus',
+        subtitle: res.message,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Gagal Menghapus Akun',
+        subtitle: (err as Error).message,
+      });
+    }
+  };
+
+  const handleChangePassword = async (currentPassword: string, newPassword: string) => {
+    try {
+      const res = await changePasswordApi(currentPassword, newPassword);
+      pushToast({
+        type: 'success',
+        title: 'Password Diperbarui',
+        subtitle: res.message,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Gagal Mengubah Password',
+        subtitle: (err as Error).message,
+      });
+    }
+  };
+
   const exportUrl = getExportCsvUrl(queryParams);
+
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-cream text-espresso">
+        <RefreshCw className="h-7 w-7 animate-spin text-maroon" />
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <LoginView
+        onLoginSuccess={(user) => {
+          setCurrentUser(user);
+          if (user.role !== 'admin' && activeTab === 'pengaturan') {
+            setActiveTab('overview');
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-cream text-espresso">
@@ -559,6 +735,8 @@ export const App: React.FC = () => {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         totalReviewsBadge={data?.analytics.kpi.trackedAll ?? null}
+        currentUser={currentUser}
+        onLogout={handleLogout}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -576,6 +754,8 @@ export const App: React.FC = () => {
           syncBusy={syncBusy}
           onManualSync={handleManualSync}
           exportUrl={exportUrl}
+          currentUser={currentUser}
+          onLogout={handleLogout}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
@@ -694,6 +874,7 @@ export const App: React.FC = () => {
                   onSelectSentiment={setActiveSentiment}
                   onNavigateTab={setActiveTab}
                   onQuickSimulate={handleQuickSimulate}
+                  isAdmin={isAdmin}
                 />
               )}
 
@@ -709,12 +890,16 @@ export const App: React.FC = () => {
                   onSelectAspect={setActiveAspect}
                   activeRating={activeRating}
                   onSelectRating={setActiveRating}
+                  activeOrigin={activeOrigin}
+                  onSelectOrigin={setActiveOrigin}
+                  qrStats={data.analytics.qrStats}
                   activeKeyword={activeKeyword}
                   onSelectKeyword={setActiveKeyword}
                   sortBy={sortBy}
                   onSortChange={setSortBy}
                   onResetFilters={handleResetReviewFilters}
                   onQuickSimulate={handleQuickSimulate}
+                  isAdmin={isAdmin}
                 />
               )}
 
@@ -747,17 +932,25 @@ export const App: React.FC = () => {
               {activeTab === 'poster_qr' && (
                 <PosterQrView
                   settings={data.settings}
+                  qrStats={data.analytics.qrStats}
                   onUpdateQrUrl={handleUpdateQrOnly}
+                  onClearQrScans={handleClearQrScans}
+                  isAdmin={isAdmin}
                 />
               )}
 
-              {activeTab === 'pengaturan' && (
+              {activeTab === 'pengaturan' && isAdmin && (
                 <SettingsView
                   settings={data.settings}
                   syncState={liveSyncState ?? data.syncState}
                   authStatus={data.authStatus ?? null}
                   logs={data.logs}
                   analytics={data.analytics}
+                  currentUser={currentUser}
+                  users={data.users ?? []}
+                  onCreateUser={handleCreateUser}
+                  onDeleteUser={handleDeleteUser}
+                  onChangePassword={handleChangePassword}
                   onSaveSettings={handleSaveSettings}
                   onSaveApifyToken={handleSaveApifyToken}
                   onToggleApifyAutoSync={handleToggleApifyAutoSync}

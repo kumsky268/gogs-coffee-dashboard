@@ -14,12 +14,14 @@ import {
   PROJECT_ROOT,
   buildMapsUrl,
   config,
+  getLanIp,
+  getPublicBaseUrl,
   getQrTargetUrl,
   getSettings,
   maskApiToken,
   updateSettings,
 } from './config';
-import { countReviews, deleteBySource, getLogs, getProfile } from './db';
+import { clearQrScans, countReviews, deleteBySource, getLogs, getProfile, recordQrScan, updateQrCheckin } from './db';
 import {
   getSyncState,
   importBulkReviews,
@@ -32,7 +34,17 @@ import {
 } from './scheduler';
 import { ASPECT_KEYS } from './sentiment';
 import { broadcast, clientCount, sseHandler } from './sse';
-import type { AspectKey, Sentiment } from './types';
+import type { AspectKey, Sentiment, UserRole } from './types';
+import {
+  authenticateAccount,
+  changeAccountPassword,
+  createAccount,
+  deleteAccountById,
+  listAccounts,
+  requireAdmin,
+  requireAuth,
+  type AuthedRequest,
+} from './user-auth';
 import { parseRange } from './utils';
 
 const app = express();
@@ -60,6 +72,10 @@ function parseFilter(query: Record<string, unknown>): ReviewFilter {
       ? sortRaw
       : 'terbaru';
 
+  const originRaw = String(query.origin ?? '').toLowerCase();
+  const origin: ReviewFilter['origin'] =
+    originRaw === 'qr' || originRaw === 'direct' ? originRaw : null;
+
   return {
     range: parseRange(query.range),
     search: typeof query.search === 'string' ? query.search : '',
@@ -67,48 +83,124 @@ function parseFilter(query: Record<string, unknown>): ReviewFilter {
     sentiment,
     aspect,
     rating,
+    origin,
     sort,
   };
 }
 
-function buildSettingsPayload() {
+function buildSettingsPayload(isAdmin = true) {
   const s = getSettings();
+  const profile = getProfile(s.cid);
   return {
     cid: s.cid,
     qrUrl: s.qrUrl,
     intervalMinutes: s.intervalMinutes,
     mapsUrl: buildMapsUrl(s.cid),
-    qrTargetUrl: getQrTargetUrl(s),
+    qrTargetUrl: getQrTargetUrl(s, profile?.place_url),
     apifyConfigured: Boolean(s.apifyToken),
-    apifyTokenMasked: maskApiToken(s.apifyToken),
+    apifyTokenMasked: isAdmin ? maskApiToken(s.apifyToken) : '',
     apifyActorId: s.apifyActorId,
     apifyAutoSync: s.apifyAutoSync,
+    lanIp: getLanIp(),
+    publicBaseUrl: getPublicBaseUrl(),
     business: BUSINESS,
   };
 }
 
-// ---- Health Check ----
+// ---- Health Check (Publik) ----
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'gogs-coffee-review-backend',
     sseClients: clientCount(),
-    syncState: getSyncState(),
-    settings: buildSettingsPayload(),
   });
 });
 
-// ---- Real-Time SSE Endpoint ----
-app.get('/api/stream', (req, res) => {
+// ---- Akun Pengguna & Login RBAC (Admin vs User) ----
+app.post('/api/accounts/login', (req, res) => {
+  const body = (req.body ?? {}) as { username?: string; password?: string };
+  const result = authenticateAccount(String(body.username ?? ''), String(body.password ?? ''));
+  if (!result.ok) {
+    res.status(401).json(result);
+    return;
+  }
+  res.json(result);
+});
+
+app.post('/api/accounts/register', (req, res) => {
+  const body = (req.body ?? {}) as { username?: string; displayName?: string; password?: string };
+  // Registrasi publik selalu mendapat role 'user' (Viewer)
+  const result = createAccount({
+    username: String(body.username ?? ''),
+    displayName: String(body.displayName ?? ''),
+    password: String(body.password ?? ''),
+    role: 'user',
+  });
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  res.json(result);
+});
+
+app.get('/api/accounts/me', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ ok: true, user: req.authUser });
+});
+
+app.post('/api/accounts/change-password', requireAuth, (req: AuthedRequest, res) => {
+  const body = (req.body ?? {}) as { currentPassword?: string; newPassword?: string };
+  const result = changeAccountPassword(
+    req.authUser!.id,
+    String(body.currentPassword ?? ''),
+    String(body.newPassword ?? '')
+  );
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.get('/api/accounts/users', requireAdmin, (_req, res) => {
+  res.json({ ok: true, users: listAccounts() });
+});
+
+app.post('/api/accounts/users', requireAdmin, (req, res) => {
+  const body = (req.body ?? {}) as {
+    username?: string;
+    displayName?: string;
+    password?: string;
+    role?: UserRole;
+  };
+  const role: UserRole = body.role === 'admin' ? 'admin' : 'user';
+  const result = createAccount({
+    username: String(body.username ?? ''),
+    displayName: String(body.displayName ?? ''),
+    password: String(body.password ?? ''),
+    role,
+  });
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.delete('/api/accounts/users/:id', requireAdmin, (req: AuthedRequest, res) => {
+  const targetId = parseInt(String(req.params.id ?? ''), 10);
+  if (!Number.isFinite(targetId)) {
+    res.status(400).json({ ok: false, message: 'ID akun tidak valid.' });
+    return;
+  }
+  const result = deleteAccountById(targetId, req.authUser!.id);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+// ---- Real-Time SSE Endpoint (Wajib Login User/Admin) ----
+app.get('/api/stream', requireAuth, (req: AuthedRequest, res) => {
+  const isAdmin = req.authUser?.role === 'admin';
   sseHandler(req, res, () => ({
     connectedAt: new Date().toISOString(),
     syncState: getSyncState(),
-    settings: buildSettingsPayload(),
+    settings: buildSettingsPayload(isAdmin),
   }));
 });
 
 // ---- Endpoint Utama Dashboard (Analytics + Reviews + Settings + Logs) ----
-app.get('/api/dashboard', (req, res) => {
+app.get('/api/dashboard', requireAuth, (req: AuthedRequest, res) => {
+  const isAdmin = req.authUser?.role === 'admin';
   const filter = parseFilter(req.query as Record<string, unknown>);
   const { cid } = getSettings();
   const analytics = buildAnalytics(filter);
@@ -116,15 +208,16 @@ app.get('/api/dashboard', (req, res) => {
   res.json({
     analytics,
     reviews,
-    settings: buildSettingsPayload(),
+    settings: buildSettingsPayload(isAdmin),
     syncState: getSyncState(),
-    authStatus: getGoogleAuthStatus(),
+    authStatus: isAdmin ? getGoogleAuthStatus() : undefined,
     logs: getLogs(5),
+    users: isAdmin ? listAccounts() : undefined,
   });
 });
 
 // ---- Daftar Ulasan Terfilter ----
-app.get('/api/reviews', (req, res) => {
+app.get('/api/reviews', requireAuth, (req, res) => {
   const filter = parseFilter(req.query as Record<string, unknown>);
   const { cid } = getSettings();
   const reviews = filterReviews(cid, filter);
@@ -132,7 +225,7 @@ app.get('/api/reviews', (req, res) => {
 });
 
 // ---- Unduh Laporan CSV ----
-app.get('/api/export.csv', (req, res) => {
+app.get('/api/export.csv', requireAuth, (req, res) => {
   const filter = parseFilter(req.query as Record<string, unknown>);
   const { cid } = getSettings();
   const reviews = filterReviews(cid, filter);
@@ -143,8 +236,8 @@ app.get('/api/export.csv', (req, res) => {
   res.send(csv);
 });
 
-// ---- Trigger Scraping Manual ("Sync Sekarang" / Full Sync) ----
-app.post('/api/sync', async (req, res) => {
+// ---- Trigger Scraping Manual ("Sync Sekarang" / Full Sync — Khusus Admin) ----
+app.post('/api/sync', requireAdmin, async (req, res) => {
   try {
     const forceFull = Boolean((req.body as { full?: boolean } | undefined)?.full ?? true);
     const result = await runSync('manual', forceFull);
@@ -165,12 +258,12 @@ app.post('/api/sync', async (req, res) => {
   }
 });
 
-// ---- Sesi Login Akun Google (Membuka Full Access >5 Ulasan s/d Seluruh 155+ Ulasan) ----
-app.get('/api/auth/status', (_req, res) => {
+// ---- Sesi Login Akun Google (Khusus Admin) ----
+app.get('/api/auth/status', requireAdmin, (_req, res) => {
   res.json({ ok: true, authStatus: getGoogleAuthStatus() });
 });
 
-app.post('/api/auth/login', (_req, res) => {
+app.post('/api/auth/login', requireAdmin, (_req, res) => {
   const { cid } = getSettings();
   const result = openGoogleLoginWindow(cid, () => {
     broadcast('auth-updated', { authStatus: getGoogleAuthStatus() });
@@ -181,21 +274,21 @@ app.post('/api/auth/login', (_req, res) => {
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-app.post('/api/auth/logout', (_req, res) => {
+app.post('/api/auth/logout', requireAdmin, (_req, res) => {
   const result = clearGoogleAuthProfile();
   const authStatus = getGoogleAuthStatus();
   broadcast('auth-updated', { authStatus });
   res.status(result.ok ? 200 : 400).json({ ...result, authStatus });
 });
 
-// ---- Smart Hybrid Apify Endpoints (Verifikasi Token & Tarik Ulasan Terbaru) ----
-app.post('/api/apify/verify', async (req, res) => {
+// ---- Smart Hybrid Apify Endpoints (Khusus Admin) ----
+app.post('/api/apify/verify', requireAdmin, async (req, res) => {
   const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : undefined;
   const result = await verifyApifyToken(rawToken);
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-app.post('/api/apify/sync', async (req, res) => {
+app.post('/api/apify/sync', requireAdmin, async (req, res) => {
   const maxReviews = Number(req.body?.maxReviews ?? 15) || 15;
   const result = await runDirectApifySync(maxReviews);
   res.status(result.ok || result.alreadyRunning ? 200 : 400).json({
@@ -208,15 +301,77 @@ app.post('/api/apify/sync', async (req, res) => {
   });
 });
 
-// ---- Import Massal Ulasan (JSON / CSV / Copy-Paste Teks dari Google Maps) ----
-app.post('/api/import', (req, res) => {
+// ---- Smart QR Visitor Welcome & Scan Tracking Endpoints ----
+app.get('/api/qr/info', (_req, res) => {
+  const s = getSettings();
+  const profile = getProfile(s.cid);
+  res.json({
+    ok: true,
+    cid: s.cid,
+    business: BUSINESS,
+    targetMapsUrl: getQrTargetUrl(s, profile?.place_url),
+    overallRating: profile?.rating ?? 4.7,
+    totalReviews: profile?.total_reviews ?? countReviews(s.cid),
+  });
+});
+
+app.post('/api/qr/scan', (req, res) => {
+  const s = getSettings();
+  const profile = getProfile(s.cid);
+  const ua = String(req.headers['user-agent'] ?? '');
+  const scan = recordQrScan(s.cid, ua);
+  broadcast('qr-updated', {
+    type: 'scan',
+    scan,
+  });
+  res.json({
+    ok: true,
+    scan,
+    targetMapsUrl: getQrTargetUrl(s, profile?.place_url),
+  });
+});
+
+app.post('/api/qr/checkin', (req, res) => {
+  const s = getSettings();
+  const profile = getProfile(s.cid);
+  const body = (req.body ?? {}) as { scanId?: number | null; visitorName?: string | null };
+  const ua = String(req.headers['user-agent'] ?? '');
+  const scan = updateQrCheckin(
+    s.cid,
+    typeof body.scanId === 'number' ? body.scanId : null,
+    typeof body.visitorName === 'string' ? body.visitorName : null,
+    ua
+  );
+  broadcast('qr-updated', {
+    type: 'checkin',
+    scan,
+  });
+  res.json({
+    ok: true,
+    scan,
+    targetMapsUrl: getQrTargetUrl(s, profile?.place_url),
+  });
+});
+
+app.delete('/api/qr/scans', requireAdmin, (_req, res) => {
+  const s = getSettings();
+  const removed = clearQrScans(s.cid);
+  broadcast('qr-updated', {
+    type: 'cleared',
+    removed,
+  });
+  res.json({ ok: true, removed });
+});
+
+// ---- Import Massal Ulasan (Khusus Admin) ----
+app.post('/api/import', requireAdmin, (req, res) => {
   const content = String((req.body as { content?: unknown } | undefined)?.content ?? '');
   const result = importBulkReviews(content);
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-// ---- Simulasi Ulasan Baru (Pengaman Demo Real-Time) ----
-app.post('/api/simulate', (req, res) => {
+// ---- Simulasi Ulasan Baru (Khusus Admin) ----
+app.post('/api/simulate', requireAdmin, (req, res) => {
   const body = (req.body ?? {}) as {
     author_name?: string;
     rating?: number;
@@ -230,14 +385,14 @@ app.post('/api/simulate', (req, res) => {
   });
 });
 
-// ---- Opsional: Muat / Bersihkan Data Demo & Simulasi ----
-app.post('/api/demo/seed', (_req, res) => {
+// ---- Opsional: Muat / Bersihkan Data Demo & Simulasi (Khusus Admin) ----
+app.post('/api/demo/seed', requireAdmin, (_req, res) => {
   const { cid } = getSettings();
   const inserted = seedDemoReviews(cid, 'Data demo dimuat dari menu Pengaturan');
   res.json({ ok: true, inserted, total: countReviews(cid) });
 });
 
-app.post('/api/demo/clear', (_req, res) => {
+app.post('/api/demo/clear', requireAdmin, (_req, res) => {
   const { cid } = getSettings();
   const removedSim = deleteBySource(cid, 'simulasi');
   const removedSeed = deleteBySource(cid, 'seed');
@@ -258,16 +413,17 @@ app.post('/api/demo/clear', (_req, res) => {
 });
 
 // ---- Pengaturan Dinamis (Tanpa Restart Server) ----
-app.get('/api/settings', (_req, res) => {
+app.get('/api/settings', requireAuth, (req: AuthedRequest, res) => {
+  const isAdmin = req.authUser?.role === 'admin';
   res.json({
-    settings: buildSettingsPayload(),
+    settings: buildSettingsPayload(isAdmin),
     syncState: getSyncState(),
-    authStatus: getGoogleAuthStatus(),
+    authStatus: isAdmin ? getGoogleAuthStatus() : undefined,
     logs: getLogs(5),
   });
 });
 
-app.put('/api/settings', (req, res) => {
+app.put('/api/settings', requireAdmin, (req, res) => {
   const body = (req.body ?? {}) as {
     cid?: string;
     qrUrl?: string;

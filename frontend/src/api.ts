@@ -1,14 +1,63 @@
 import type {
+  AccountUser,
   AspectKey,
+  BusinessInfo,
   DashboardPayload,
   GoogleAuthStatus,
+  QrScan,
   RangeKey,
   Review,
   ScrapeLog,
   Sentiment,
   SettingsPayload,
   SyncState,
+  UserRole,
 } from './types';
+
+const AUTH_TOKEN_KEY = 'gogs_coffee_auth_token';
+
+export function getAuthToken(): string {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token: string): void {
+  try {
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
+  } catch {
+    /* abaikan */
+  }
+}
+
+export function clearAuthToken(): void {
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    /* abaikan */
+  }
+}
+
+async function authedFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const token = getAuthToken();
+  const headers = new Headers(init.headers ?? {});
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const res = await fetch(url, { ...init, headers });
+  if (res.status === 401) {
+    clearAuthToken();
+    window.dispatchEvent(new CustomEvent('gogs-auth-expired'));
+  }
+  return res;
+}
+
+export function getSseStreamUrl(): string {
+  const token = getAuthToken();
+  return token ? `/api/stream?token=${encodeURIComponent(token)}` : '/api/stream';
+}
 
 export interface DashboardQueryParams {
   range: RangeKey;
@@ -17,6 +66,7 @@ export interface DashboardQueryParams {
   sentiment?: Sentiment | null;
   aspect?: AspectKey | null;
   rating?: number | null;
+  origin?: 'qr' | 'direct' | null;
   sort?: 'terbaru' | 'terlama' | 'rating_tinggi' | 'rating_rendah';
 }
 
@@ -28,18 +78,21 @@ function buildQuery(params: DashboardQueryParams): string {
   if (params.sentiment) sp.set('sentiment', params.sentiment);
   if (params.aspect) sp.set('aspect', params.aspect);
   if (params.rating) sp.set('rating', String(params.rating));
+  if (params.origin) sp.set('origin', params.origin);
   if (params.sort) sp.set('sort', params.sort);
   return sp.toString();
 }
 
 export async function fetchDashboard(params: DashboardQueryParams): Promise<DashboardPayload> {
-  const res = await fetch(`/api/dashboard?${buildQuery(params)}`);
+  const res = await authedFetch(`/api/dashboard?${buildQuery(params)}`);
   if (!res.ok) throw new Error(`Gagal memuat data dashboard (${res.status})`);
   return res.json();
 }
 
 export function getExportCsvUrl(params: DashboardQueryParams): string {
-  return `/api/export.csv?${buildQuery(params)}`;
+  const token = getAuthToken();
+  const q = buildQuery(params);
+  return token ? `/api/export.csv?${q}&token=${encodeURIComponent(token)}` : `/api/export.csv?${q}`;
 }
 
 export async function triggerManualSync(): Promise<{
@@ -51,7 +104,7 @@ export async function triggerManualSync(): Promise<{
   seeded: boolean;
   syncState: SyncState;
 }> {
-  const res = await fetch('/api/sync', { method: 'POST' });
+  const res = await authedFetch('/api/sync', { method: 'POST' });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Sinkronisasi gagal');
   return data;
@@ -62,7 +115,7 @@ export async function triggerSimulation(custom?: {
   rating?: number;
   review_text?: string;
 }): Promise<{ ok: boolean; review: Review; log: ScrapeLog }> {
-  const res = await fetch('/api/simulate', {
+  const res = await authedFetch('/api/simulate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(custom ?? {}),
@@ -88,7 +141,7 @@ export async function saveSettingsApi(payload: {
   syncState: SyncState;
   logs: ScrapeLog[];
 }> {
-  const res = await fetch('/api/settings', {
+  const res = await authedFetch('/api/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -105,7 +158,7 @@ export async function verifyApifyTokenApi(token?: string): Promise<{
   planName?: string;
   message: string;
 }> {
-  const res = await fetch('/api/apify/verify', {
+  const res = await authedFetch('/api/apify/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(token ? { token } : {}),
@@ -123,7 +176,7 @@ export async function triggerApifySyncApi(maxReviews = 15): Promise<{
   newReviews: Review[];
   syncState: SyncState;
 }> {
-  const res = await fetch('/api/apify/sync', {
+  const res = await authedFetch('/api/apify/sync', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ maxReviews }),
@@ -134,7 +187,7 @@ export async function triggerApifySyncApi(maxReviews = 15): Promise<{
 }
 
 export async function loadDemoSeedApi(): Promise<{ ok: boolean; inserted: number; total: number }> {
-  const res = await fetch('/api/demo/seed', { method: 'POST' });
+  const res = await authedFetch('/api/demo/seed', { method: 'POST' });
   return res.json();
 }
 
@@ -145,7 +198,7 @@ export async function clearDemoReviewsApi(): Promise<{
   removedSeed: number;
   remainingLive: number;
 }> {
-  const res = await fetch('/api/demo/clear', { method: 'POST' });
+  const res = await authedFetch('/api/demo/clear', { method: 'POST' });
   return res.json();
 }
 
@@ -154,7 +207,7 @@ export async function openGoogleLoginApi(): Promise<{
   message: string;
   status: GoogleAuthStatus;
 }> {
-  const res = await fetch('/api/auth/login', { method: 'POST' });
+  const res = await authedFetch('/api/auth/login', { method: 'POST' });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Gagal membuka jendela login Google');
   return data;
@@ -165,7 +218,7 @@ export async function clearGoogleLoginApi(): Promise<{
   message: string;
   authStatus: GoogleAuthStatus;
 }> {
-  const res = await fetch('/api/auth/logout', { method: 'POST' });
+  const res = await authedFetch('/api/auth/logout', { method: 'POST' });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Gagal menghapus sesi login Google');
   return data;
@@ -179,7 +232,7 @@ export async function importBulkReviewsApi(content: string): Promise<{
   totalLive: number;
   message: string;
 }> {
-  const res = await fetch('/api/import', {
+  const res = await authedFetch('/api/import', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content }),
@@ -187,6 +240,149 @@ export async function importBulkReviewsApi(content: string): Promise<{
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || 'Gagal mengimpor ulasan');
   return data;
+}
+
+// ---- Smart QR Welcome & Scan Tracking API ----
+export async function fetchQrWelcomeInfo(): Promise<{
+  ok: boolean;
+  cid: string;
+  business: BusinessInfo;
+  targetMapsUrl: string;
+  overallRating: number;
+  totalReviews: number;
+}> {
+  const res = await fetch('/api/qr/info');
+  if (!res.ok) throw new Error('Gagal memuat info QR Gogs Coffee');
+  return res.json();
+}
+
+export async function recordQrScanApi(): Promise<{
+  ok: boolean;
+  scan: QrScan;
+  targetMapsUrl: string;
+}> {
+  const res = await fetch('/api/qr/scan', { method: 'POST' });
+  if (!res.ok) throw new Error('Gagal mencatat scan QR');
+  return res.json();
+}
+
+export async function submitQrCheckinApi(payload: {
+  scanId?: number | null;
+  visitorName?: string | null;
+}): Promise<{
+  ok: boolean;
+  scan: QrScan;
+  targetMapsUrl: string;
+}> {
+  const res = await fetch('/api/qr/checkin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    keepalive: true,
+  });
+  if (!res.ok) throw new Error('Gagal menyimpan check-in QR');
+  return res.json();
+}
+
+export async function clearQrScansApi(): Promise<{ ok: boolean; removed: number }> {
+  const res = await authedFetch('/api/qr/scans', { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Gagal mereset riwayat scan QR');
+  return data;
+}
+
+// ---- Account Login, Register & User Management API ----
+export async function loginAccountApi(
+  username: string,
+  password: string
+): Promise<{ ok: true; user: AccountUser; token: string }> {
+  const res = await fetch('/api/accounts/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Login gagal');
+  setAuthToken(data.token);
+  return data;
+}
+
+export async function registerUserAccountApi(
+  username: string,
+  displayName: string,
+  password: string
+): Promise<{ ok: true; user: AccountUser; token: string }> {
+  const res = await fetch('/api/accounts/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, displayName, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Pendaftaran akun gagal');
+  setAuthToken(data.token);
+  return data;
+}
+
+export async function fetchCurrentAccountApi(): Promise<AccountUser | null> {
+  if (!getAuthToken()) return null;
+  const res = await authedFetch('/api/accounts/me');
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.user ?? null;
+}
+
+export async function changePasswordApi(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ ok: boolean; message: string }> {
+  const res = await authedFetch('/api/accounts/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Gagal mengubah password');
+  return data;
+}
+
+export async function createManagedUserApi(payload: {
+  username: string;
+  displayName: string;
+  password: string;
+  role: UserRole;
+}): Promise<{ ok: true; user: AccountUser }> {
+  const res = await authedFetch('/api/accounts/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Gagal membuat akun baru');
+  return data;
+}
+
+export async function deleteManagedUserApi(id: number): Promise<{ ok: boolean; message: string }> {
+  const res = await authedFetch(`/api/accounts/users/${id}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Gagal menghapus akun');
+  return data;
+}
+
+/**
+ * Bangun 1 URL QR Terpadu menuju Halaman Sapaan (/qr):
+ * 1) Jika PUBLIC_BASE_URL disetel (saat hosting domain), gunakan itu.
+ * 2) Jika dibuka dari localhost saat dev & IP Wi-Fi laptop terdeteksi, otomatis gunakan IP Wi-Fi agar bisa langsung di-scan HP.
+ * 3) Selain itu, gunakan origin domain aktif saat ini.
+ */
+export function buildSmartQrEntryUrl(settings: SettingsPayload): string {
+  if (settings.publicBaseUrl?.trim()) {
+    return `${settings.publicBaseUrl.trim().replace(/\/+$/, '')}/qr`;
+  }
+  const { protocol, hostname, port, origin } = window.location;
+  if ((hostname === 'localhost' || hostname === '127.0.0.1') && settings.lanIp) {
+    return `${protocol}//${settings.lanIp}${port ? `:${port}` : ''}/qr`;
+  }
+  return `${origin}/qr`;
 }
 
 /** Cek status jam operasional Gogs Coffee: Selasa–Minggu 17.00–02.00 WIB (Senin Tutup). */

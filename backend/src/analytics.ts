@@ -1,7 +1,7 @@
 import { BUSINESS, buildMapsUrl, getSettings } from './config';
-import { getLastScrapeLog, getProfile, queryReviews, countReviews } from './db';
+import { attachQrOrigins, countQrScans, countReviews, getLastScrapeLog, getProfile, getQrScans, queryReviews } from './db';
 import { ASPECTS, ASPECT_KEYS } from './sentiment';
-import type { AspectKey, RangeKey, Review, Sentiment } from './types';
+import type { AspectKey, QrStats, RangeKey, Review, Sentiment } from './types';
 import { RANGE_DAYS, rangeSince } from './utils';
 
 export interface ReviewFilter {
@@ -11,12 +11,21 @@ export interface ReviewFilter {
   sentiment?: Sentiment | null;
   aspect?: AspectKey | null;
   rating?: number | null;
+  origin?: 'qr' | 'direct' | null;
   sort?: 'terbaru' | 'terlama' | 'rating_tinggi' | 'rating_rendah';
 }
 
 export function filterReviews(cid: string, f: ReviewFilter): Review[] {
   const since = rangeSince(f.range);
-  let list = queryReviews({ cid, since: since?.toISOString() ?? null, sentiment: f.sentiment ?? null });
+  let list = attachQrOrigins(
+    cid,
+    queryReviews({ cid, since: since?.toISOString() ?? null, sentiment: f.sentiment ?? null })
+  );
+  if (f.origin === 'qr') {
+    list = list.filter((r) => r.qr_origin === 'qr_verified' || r.qr_origin === 'qr_time');
+  } else if (f.origin === 'direct') {
+    list = list.filter((r) => r.qr_origin === 'direct_gmaps');
+  }
   const q = (f.search ?? '').trim().toLowerCase();
   if (q) {
     list = list.filter(
@@ -146,9 +155,39 @@ function buildPeakHours(popular: Array<{ hour: number; value: number }> | null |
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 
+function buildQrStats(cid: string, allReviewsWithOrigin: Review[]): QrStats {
+  const scans = getQrScans(cid, 500);
+  // Awal hari ini dalam WIB (UTC+7)
+  const now = new Date();
+  const wibOffsetMs = 7 * 3_600_000;
+  const wibNow = new Date(now.getTime() + wibOffsetMs);
+  wibNow.setUTCHours(0, 0, 0, 0);
+  const startOfTodayIso = new Date(wibNow.getTime() - wibOffsetMs).toISOString();
+
+  let matchedReviewsVerified = 0;
+  let matchedReviewsTime = 0;
+  let directReviews = 0;
+  for (const r of allReviewsWithOrigin) {
+    if (r.qr_origin === 'qr_verified') matchedReviewsVerified++;
+    else if (r.qr_origin === 'qr_time') matchedReviewsTime++;
+    else directReviews++;
+  }
+
+  return {
+    totalScans: countQrScans(cid),
+    todayScans: countQrScans(cid, startOfTodayIso),
+    namedCheckins: scans.filter((s) => Boolean(s.visitor_name?.trim())).length,
+    continuedToMaps: scans.filter((s) => Boolean(s.continued_at)).length,
+    matchedReviewsVerified,
+    matchedReviewsTime,
+    directReviews,
+    recentScans: scans.slice(0, 8),
+  };
+}
+
 export function buildAnalytics(f: ReviewFilter) {
   const { cid } = getSettings();
-  const reviews = filterReviews(cid, { ...f, sentiment: null, aspect: null, rating: null, sort: 'terbaru' });
+  const reviews = filterReviews(cid, { ...f, sentiment: null, aspect: null, rating: null, origin: null, sort: 'terbaru' });
   const profile = getProfile(cid);
   const total = reviews.length;
 
@@ -286,6 +325,7 @@ export function buildAnalytics(f: ReviewFilter) {
     aspects,
     keywords,
     peakHours: buildPeakHours(profile?.popular_times),
+    qrStats: buildQrStats(cid, allTracked),
     lastSync: lastLog,
   };
 }
@@ -298,12 +338,18 @@ export function reviewsToCsv(list: Review[]): string {
     const s = v === null || v === undefined ? '' : String(v);
     return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
+  const originLabel = (r: Review) =>
+    r.qr_origin === 'qr_verified'
+      ? 'Scan QR (Terverifikasi)'
+      : r.qr_origin === 'qr_time'
+        ? 'Scan QR (Waktu Cocok)'
+        : 'Langsung Google Maps';
   const header = [
-    'review_id', 'nama_pengulas', 'badge', 'rating', 'ulasan', 'waktu_relatif', 'estimasi_tanggal', 'sentimen',
+    'review_id', 'nama_pengulas', 'asal_pengunjung', 'badge', 'rating', 'ulasan', 'waktu_relatif', 'estimasi_tanggal', 'sentimen',
     'skor_sentimen', 'kopi_menu', 'suasana_tempat', 'pelayanan', 'fasilitas', 'parkir_akses', 'kata_kunci', 'sumber', 'diambil_pada',
   ];
   const rows = list.map((r) => [
-    r.review_id, r.author_name, r.author_badge, r.rating, r.review_text, r.relative_time, r.published_at.slice(0, 10),
+    r.review_id, r.author_name, originLabel(r), r.author_badge, r.rating, r.review_text, r.relative_time, r.published_at.slice(0, 10),
     r.sentiment, r.sentiment_score,
     ...ASPECT_KEYS.map((k) => (r.aspects[k] ? `${r.aspects[k]!.sentiment} (${r.aspects[k]!.score})` : '')),
     r.keywords.map((k) => k.term).join(' | '), r.source, r.scraped_at,

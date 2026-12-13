@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, ExternalLink, MessageCircleReply, Sparkles, Star } from 'lucide-react';
+import { Award, ExternalLink, Globe, MessageCircleReply, QrCode, ShieldCheck, Sparkles, Star } from 'lucide-react';
 import { ASPECT_LABELS } from '../api';
 import type { AspectKey, Review, Sentiment } from '../types';
 
@@ -186,11 +186,39 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
         )}
       </div>
 
-      {/* Footer Kartu: Badge Sentimen + Aksi Buka di Google Maps */}
-      <div className="mt-4 flex items-center justify-between border-t border-cream-border/70 pt-2.5">
-        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${sStyle.badgeClass}`}>
-          {sStyle.label}
-        </span>
+      {/* Footer Kartu: Badge Sentimen + Badge Asal Pengunjung (QR vs GMaps) + Aksi Buka di Maps */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-cream-border/70 pt-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${sStyle.badgeClass}`}>
+            {sStyle.label}
+          </span>
+
+          {review.qr_origin === 'qr_verified' ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-sentiment-pos/35 bg-sentiment-posBg px-2.5 py-0.5 text-[10.5px] font-bold text-sentiment-pos"
+              title={`Nama pengulas cocok dengan check-in Halaman Sapaan QR (${review.qr_matched_name || review.author_name})`}
+            >
+              <ShieldCheck className="h-3 w-3" />
+              <span>Scan QR (Terverifikasi)</span>
+            </span>
+          ) : review.qr_origin === 'qr_time' ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-caramel/40 bg-caramel-light px-2.5 py-0.5 text-[10.5px] font-bold text-maroon"
+              title="Ulasan masuk dalam rentang 60 menit setelah pengunjung memindai Poster QR Gogs Coffee"
+            >
+              <QrCode className="h-3 w-3 text-maroon" />
+              <span>Scan QR (Waktu Cocok)</span>
+            </span>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-cream-border bg-cream/70 px-2 py-0.5 text-[10.5px] font-semibold text-espresso-muted"
+              title="Ulasan ditulis langsung melalui Google Maps tanpa catatan scan QR yang berdekatan"
+            >
+              <Globe className="h-2.5 w-2.5" />
+              <span>Langsung GMaps</span>
+            </span>
+          )}
+        </div>
 
         {mapsUrl && (
           <a

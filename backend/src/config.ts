@@ -89,9 +89,73 @@ export function buildMapsUrl(cid: string): string {
   return url.toString();
 }
 
-/** Target QR: link direct review jika diisi, jika kosong fallback ke URL profil dari CID. */
-export function getQrTargetUrl(s: AppSettings = settings): string {
-  return s.qrUrl || buildMapsUrl(s.cid);
+export const DEFAULT_GOGS_CID = '14791321943305136198';
+export const DEFAULT_GOGS_PLACE_ID = 'ChIJrXvqvbb5aS4RRqgkjfBURc0';
+
+/** Konversi pasangan hex Feature ID (0x...:0x... dari URL Google Maps) menjadi Google Place ID (ChIJ...). */
+export function placeIdFromMapsUrl(placeUrl?: string | null): string | null {
+  if (!placeUrl) return null;
+  const m = placeUrl.match(/0x([0-9a-fA-F]{8,16}):0x([0-9a-fA-F]{8,16})/);
+  if (!m) return null;
+  try {
+    const cellId = BigInt(`0x${m[1]}`);
+    const fprint = BigInt(`0x${m[2]}`);
+    const buf = Buffer.alloc(20);
+    buf[0] = 0x0a;
+    buf[1] = 0x12;
+    buf[2] = 0x09;
+    buf.writeBigUInt64LE(cellId, 3);
+    buf[11] = 0x11;
+    buf.writeBigUInt64LE(fprint, 12);
+    return buf.toString('base64url');
+  } catch {
+    return null;
+  }
+}
+
+/** Bangun link langsung ke dialog Tulis Ulasan (bintang 1-5) Google dari Place ID. */
+export function buildDirectWriteReviewUrl(placeId: string): string {
+  return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
+}
+
+/**
+ * Target akhir setelah scan QR:
+ * 1) GOOGLE_REVIEW_QR_URL jika diisi manual
+ * 2) Link langsung Tulis Ulasan (writereview?placeid=ChIJ...) dari Place ID profil/CID
+ * 3) Fallback ke URL profil Maps dari CID
+ */
+export function getQrTargetUrl(s: AppSettings = settings, placeUrl?: string | null): string {
+  if (s.qrUrl) return s.qrUrl;
+  const placeId =
+    placeIdFromMapsUrl(placeUrl) ?? (s.cid === DEFAULT_GOGS_CID ? DEFAULT_GOGS_PLACE_ID : null);
+  if (placeId) return buildDirectWriteReviewUrl(placeId);
+  return buildMapsUrl(s.cid);
+}
+
+/** Deteksi IPv4 LAN aktif (Wi-Fi/Ethernet) agar QR lokal bisa langsung di-scan dari HP di jaringan yang sama. */
+export function getLanIp(): string | null {
+  const nets = os.networkInterfaces();
+  const candidates: Array<{ ip: string; score: number }> = [];
+  for (const [name, list] of Object.entries(nets)) {
+    if (!list) continue;
+    const lower = name.toLowerCase();
+    // Abaikan adapter virtual (WSL, Hyper-V, VirtualBox, Docker, VPN)
+    if (/vethernet|wsl|docker|vbox|virtual|vmware|loopback|tailscale|zerotier/i.test(lower)) continue;
+    for (const iface of list) {
+      if (iface.family !== 'IPv4' || iface.internal) continue;
+      let score = 1;
+      if (/wi-?fi|wlan|wireless/i.test(lower)) score += 3;
+      if (iface.address.startsWith('192.168.')) score += 2;
+      else if (iface.address.startsWith('10.') || /^172\.(1[6-9]|2\d|3[01])\./.test(iface.address)) score += 1;
+      candidates.push({ ip: iface.address, score });
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.ip ?? null;
+}
+
+export function getPublicBaseUrl(): string {
+  return (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
 }
 
 /** Tulis ulang nilai tertentu di file .env tanpa menghapus baris lain/komentar. */

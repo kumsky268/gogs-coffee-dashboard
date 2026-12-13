@@ -44,6 +44,7 @@ interface OverviewViewProps {
   onSelectSentiment: (s: Sentiment | null) => void;
   onNavigateTab: (tab: NavTab) => void;
   onQuickSimulate: () => void;
+  isAdmin?: boolean;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -58,6 +59,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onSelectSentiment,
   onNavigateTab,
   onQuickSimulate,
+  isAdmin = true,
 }) => {
   const { kpi, sourceCounts, dataSource, officialRatingDistribution, ratingDistribution } = analytics;
   const [showOfficialStars, setShowOfficialStars] = useState(true);
@@ -135,7 +137,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </span>
             </span>
 
-            {kpi.totalReviewsProfile &&
+            {isAdmin &&
+              kpi.totalReviewsProfile &&
               sourceCounts.live < Math.floor(kpi.totalReviewsProfile * 0.6) && (
                 <button
                   type="button"
@@ -303,7 +306,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <span className="text-xs font-semibold text-espresso-muted">
               ulasan dianalisis
             </span>
-            {kpi.totalReviewsProfile !== null &&
+            {isAdmin &&
+              kpi.totalReviewsProfile !== null &&
               kpi.totalReviewsProfile > sourceCounts.live && (
                 <button
                   type="button"
@@ -320,15 +324,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <span>
               Sync: <strong className="text-espresso">{formatRelativeSync(syncState?.lastLog?.finished_at)}</strong>
             </span>
-            <button
-              type="button"
-              onClick={onQuickSimulate}
-              className="inline-flex items-center gap-1 rounded-lg bg-maroon-soft px-2 py-1 text-[10.5px] font-bold text-maroon transition hover:bg-maroon hover:text-white"
-              title="Suntikkan 1 ulasan simulasi via SSE untuk demo real-time"
-            >
-              <Sparkles className="h-3 w-3" />
-              <span>+ Simulasi SSE</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onQuickSimulate}
+                className="inline-flex items-center gap-1 rounded-lg bg-maroon-soft px-2 py-1 text-[10.5px] font-bold text-maroon transition hover:bg-maroon hover:text-white"
+                title="Suntikkan 1 ulasan simulasi via SSE untuk demo real-time"
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>+ Simulasi SSE</span>
+              </button>
+            )}
           </div>
         </div>
       </section>

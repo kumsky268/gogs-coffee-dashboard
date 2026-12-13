@@ -1,7 +1,7 @@
 import React from 'react';
-import { Filter, MessageSquareQuote, RotateCcw, Sparkles, Star } from 'lucide-react';
+import { Filter, Globe, MessageSquareQuote, QrCode, RotateCcw, Sparkles, Star } from 'lucide-react';
 import { ASPECT_LABELS } from '../api';
-import type { AspectKey, Review, Sentiment, SettingsPayload } from '../types';
+import type { AspectKey, QrStats, Review, Sentiment, SettingsPayload } from '../types';
 import { ReviewCard } from './ReviewCard';
 
 interface ReviewsViewProps {
@@ -15,12 +15,16 @@ interface ReviewsViewProps {
   onSelectAspect: (a: AspectKey | null) => void;
   activeRating: number | null;
   onSelectRating: (r: number | null) => void;
+  activeOrigin: 'qr' | 'direct' | null;
+  onSelectOrigin: (o: 'qr' | 'direct' | null) => void;
+  qrStats?: QrStats;
   activeKeyword: string;
   onSelectKeyword: (kw: string) => void;
   sortBy: 'terbaru' | 'terlama' | 'rating_tinggi' | 'rating_rendah';
   onSortChange: (s: 'terbaru' | 'terlama' | 'rating_tinggi' | 'rating_rendah') => void;
   onResetFilters: () => void;
   onQuickSimulate: () => void;
+  isAdmin?: boolean;
 }
 
 export const ReviewsView: React.FC<ReviewsViewProps> = ({
@@ -34,18 +38,27 @@ export const ReviewsView: React.FC<ReviewsViewProps> = ({
   onSelectAspect,
   activeRating,
   onSelectRating,
+  activeOrigin,
+  onSelectOrigin,
+  qrStats,
   activeKeyword,
   onSelectKeyword,
   sortBy,
   onSortChange,
   onResetFilters,
   onQuickSimulate,
+  isAdmin = true,
 }) => {
   const hasActiveFilter =
     Boolean(activeSentiment) ||
     Boolean(activeAspect) ||
     Boolean(activeRating) ||
+    Boolean(activeOrigin) ||
     Boolean(activeKeyword);
+
+  const qrMatchedTotal = qrStats
+    ? qrStats.matchedReviewsVerified + qrStats.matchedReviewsTime
+    : 0;
 
   return (
     <div className="space-y-5">
@@ -67,14 +80,16 @@ export const ReviewsView: React.FC<ReviewsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onQuickSimulate}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-maroon-soft px-3 py-1.5 text-xs font-bold text-maroon transition hover:bg-maroon hover:text-white"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Simulasi Ulasan Baru</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onQuickSimulate}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-maroon-soft px-3 py-1.5 text-xs font-bold text-maroon transition hover:bg-maroon hover:text-white"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Simulasi Ulasan Baru</span>
+              </button>
+            )}
 
             {hasActiveFilter && (
               <button
@@ -119,6 +134,45 @@ export const ReviewsView: React.FC<ReviewsViewProps> = ({
                 {item.l}
               </button>
             ))}
+          </div>
+
+          {/* Filter Asal Pengunjung (Scan QR vs Langsung GMaps) */}
+          <div className="flex items-center gap-1 rounded-xl border border-cream-border bg-cream p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => onSelectOrigin(null)}
+              className={`rounded-lg px-2.5 py-1 transition ${
+                activeOrigin === null
+                  ? 'bg-white font-bold text-espresso shadow-sm'
+                  : 'text-espresso-muted hover:text-espresso'
+              }`}
+            >
+              Semua Asal
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectOrigin(activeOrigin === 'qr' ? null : 'qr')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+                activeOrigin === 'qr'
+                  ? 'bg-sentiment-pos font-bold text-white shadow-sm'
+                  : 'text-espresso-muted hover:text-espresso'
+              }`}
+            >
+              <QrCode className="h-3 w-3" />
+              <span>Scan QR ({qrMatchedTotal})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectOrigin(activeOrigin === 'direct' ? null : 'direct')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+                activeOrigin === 'direct'
+                  ? 'bg-espresso font-bold text-white shadow-sm'
+                  : 'text-espresso-muted hover:text-espresso'
+              }`}
+            >
+              <Globe className="h-3 w-3" />
+              <span>Langsung GMaps ({qrStats?.directReviews ?? totalInRange})</span>
+            </button>
           </div>
 
           {/* Bintang */}

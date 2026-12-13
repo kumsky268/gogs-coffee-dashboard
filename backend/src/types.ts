@@ -4,6 +4,29 @@ export type AspectKey = 'kopi_menu' | 'suasana_tempat' | 'pelayanan' | 'fasilita
 
 export type ReviewSource = 'live' | 'seed' | 'simulasi';
 
+export type QrOrigin = 'qr_verified' | 'qr_time' | 'direct_gmaps';
+
+export interface QrScan {
+  id: number;
+  cid: string;
+  visitor_name: string | null;
+  device_type: 'Android' | 'iPhone/iOS' | 'Desktop/Lainnya';
+  user_agent: string;
+  scanned_at: string;
+  continued_at: string | null;
+}
+
+export interface QrStats {
+  totalScans: number;
+  todayScans: number;
+  namedCheckins: number;
+  continuedToMaps: number;
+  matchedReviewsVerified: number;
+  matchedReviewsTime: number;
+  directReviews: number;
+  recentScans: QrScan[];
+}
+
 export interface AspectResult {
   sentiment: Sentiment;
   /** Skor aspek skala 1–5 */
@@ -23,6 +46,9 @@ export interface SentimentResult {
   textScore: number;
   aspects: Partial<Record<AspectKey, AspectResult>>;
   keywords: KeywordHit[];
+  qr_origin?: QrOrigin;
+  qr_matched_name?: string | null;
+  qr_scanned_at?: string | null;
 }
 
 /** Data mentah hasil scraping / seed sebelum dianalisis. */
@@ -54,6 +80,9 @@ export interface Review {
   sentiment_score: number;
   aspects: Partial<Record<AspectKey, AspectResult>>;
   keywords: KeywordHit[];
+  qr_origin?: QrOrigin;
+  qr_matched_name?: string | null;
+  qr_scanned_at?: string | null;
 }
 
 export interface PopularHour {
@@ -89,3 +118,13 @@ export interface ScrapeLog {
 }
 
 export type RangeKey = '7d' | '30d' | '90d' | '180d' | '365d' | 'all';
+
+export type UserRole = 'admin' | 'user';
+
+export interface AccountUser {
+  id: number;
+  username: string;
+  display_name: string;
+  role: UserRole;
+  created_at: string;
+}

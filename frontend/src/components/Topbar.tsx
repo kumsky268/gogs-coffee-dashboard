@@ -3,14 +3,17 @@ import {
   Calendar,
   Clock,
   Download,
+  LogOut,
   MapPin,
   Menu,
   RefreshCw,
   Search,
+  ShieldCheck,
+  User,
   X,
 } from 'lucide-react';
 import { RANGE_OPTIONS, formatRelativeSync, getOperationalStatusWIB } from '../api';
-import type { NavTab, RangeKey, SyncState } from '../types';
+import type { AccountUser, NavTab, RangeKey, SyncState } from '../types';
 
 interface TopbarProps {
   activeTab: NavTab;
@@ -23,6 +26,8 @@ interface TopbarProps {
   syncBusy: boolean;
   onManualSync: () => void;
   exportUrl: string;
+  currentUser: AccountUser;
+  onLogout: () => void;
   onOpenMobileMenu: () => void;
 }
 
@@ -47,8 +52,11 @@ export const Topbar: React.FC<TopbarProps> = ({
   syncBusy,
   onManualSync,
   exportUrl,
+  currentUser,
+  onLogout,
   onOpenMobileMenu,
 }) => {
+  const isAdmin = currentUser.role === 'admin';
   const opStatus = getOperationalStatusWIB();
   const isSyncing = syncBusy || Boolean(syncState?.isScraping);
   const lastSyncTime = syncState?.lastLog?.finished_at;
@@ -157,16 +165,18 @@ export const Topbar: React.FC<TopbarProps> = ({
             </span>
           </div>
 
-          {/* Tombol Sync Sekarang */}
-          <button
-            onClick={onManualSync}
-            disabled={isSyncing}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-maroon px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-maroon-dark disabled:cursor-not-allowed disabled:opacity-70"
-            title="Jalankan scraping Google Maps sekarang"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Menyinkronkan...' : 'Sync Sekarang'}</span>
-          </button>
+          {/* Tombol Sync Sekarang (Khusus Admin) */}
+          {isAdmin && (
+            <button
+              onClick={onManualSync}
+              disabled={isSyncing}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-maroon px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-maroon-dark disabled:cursor-not-allowed disabled:opacity-70"
+              title="Jalankan scraping Google Maps sekarang"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Menyinkronkan...' : 'Sync Sekarang'}</span>
+            </button>
+          )}
 
           {/* Tombol Unduh Laporan CSV */}
           <a
@@ -178,6 +188,31 @@ export const Topbar: React.FC<TopbarProps> = ({
             <span className="hidden sm:inline">Unduh Laporan (CSV)</span>
             <span className="sm:hidden">CSV</span>
           </a>
+
+          {/* Badge Role & Tombol Logout */}
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-cream-border bg-cream px-2.5 py-1 text-xs font-bold text-espresso">
+            {isAdmin ? (
+              <ShieldCheck className="h-3.5 w-3.5 text-maroon" />
+            ) : (
+              <User className="h-3.5 w-3.5 text-caramel" />
+            )}
+            <span className="max-w-[110px] truncate">{currentUser.username}</span>
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[10px] uppercase ${
+                isAdmin ? 'bg-maroon text-white' : 'bg-caramel-light text-espresso'
+              }`}
+            >
+              {currentUser.role}
+            </span>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="ml-0.5 rounded p-0.5 text-espresso-muted hover:text-maroon"
+              title="Keluar (Logout)"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </header>

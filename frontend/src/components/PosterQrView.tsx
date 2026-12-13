@@ -6,31 +6,56 @@ import {
   ExternalLink,
   Printer,
   QrCode,
+  RotateCcw,
   Save,
+  ShieldCheck,
+  Smartphone,
   Sparkles,
 } from 'lucide-react';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
-import type { SettingsPayload } from '../types';
+import { buildSmartQrEntryUrl, formatRelativeSync } from '../api';
+import type { QrStats, SettingsPayload } from '../types';
 import { BotanicalSprig, GogsBadgeLogo } from './BrandDecor';
 
 interface PosterQrViewProps {
   settings: SettingsPayload;
+  qrStats: QrStats;
   onUpdateQrUrl: (qrUrl: string) => Promise<void>;
+  onClearQrScans: () => Promise<void>;
+  isAdmin?: boolean;
 }
 
-export const PosterQrView: React.FC<PosterQrViewProps> = ({ settings, onUpdateQrUrl }) => {
+export const PosterQrView: React.FC<PosterQrViewProps> = ({
+  settings,
+  qrStats,
+  onUpdateQrUrl,
+  onClearQrScans,
+  isAdmin = true,
+}) => {
   const qrCanvasWrapRef = useRef<HTMLDivElement>(null);
   const [qrInput, setQrInput] = useState(settings.qrUrl);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
-  const effectiveTarget = qrInput.trim() || settings.mapsUrl;
+  // 1 Jenis QR Terpadu: mengarah ke Halaman Sapaan (/qr) yang otomatis mencatat scan & langsung membuka form Tulis Ulasan (writereview?placeid=...)
+  const smartQrEntryUrl = buildSmartQrEntryUrl(settings);
+  const finalMapsDestination = qrInput.trim() || settings.qrTargetUrl;
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(effectiveTarget);
+    await navigator.clipboard.writeText(smartQrEntryUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleClearScans = async () => {
+    setClearing(true);
+    try {
+      await onClearQrScans();
+    } finally {
+      setClearing(false);
+    }
   };
 
   const handleSaveUrl = async (e: React.FormEvent) => {
@@ -310,7 +335,7 @@ export const PosterQrView: React.FC<PosterQrViewProps> = ({ settings, onUpdateQr
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
       {/* Canvas QR tersembunyi beresolusi tinggi untuk ekspor PNG */}
       <div ref={qrCanvasWrapRef} className="hidden" aria-hidden="true">
-        <QRCodeCanvas value={effectiveTarget} size={800} level="M" marginSize={1} />
+        <QRCodeCanvas value={smartQrEntryUrl} size={800} level="M" marginSize={1} />
       </div>
 
       {/* Kolom Kiri (7/12): Preview Poster QR Gogs Coffee (Siap Cetak) */}
@@ -420,7 +445,7 @@ export const PosterQrView: React.FC<PosterQrViewProps> = ({ settings, onUpdateQr
               <span className="pointer-events-none absolute bottom-0 right-0 h-14 w-14 rounded-br-xl border-b-[7px] border-r-[7px] border-maroon" />
 
               <QRCodeSVG
-                value={effectiveTarget}
+                value={smartQrEntryUrl}
                 size={196}
                 level="M"
                 bgColor="#FFFFFF"
@@ -481,62 +506,179 @@ export const PosterQrView: React.FC<PosterQrViewProps> = ({ settings, onUpdateQr
             </button>
           </div>
 
-          {/* Form URL Target QR */}
-          <form onSubmit={handleSaveUrl} className="mt-6 border-t border-cream-border pt-5">
-            <label className="block text-xs font-bold text-espresso">
-              Link Tujuan QR Code (<code className="text-maroon">GOOGLE_REVIEW_QR_URL</code>)
-            </label>
-            <p className="mt-1 text-[11.5px] text-espresso-muted">
-              Opsional: isi link direct review (misal <code className="rounded bg-cream px-1">https://g.page/r/.../review</code>). Jika dikosongkan, QR otomatis mengarah ke profil Google Maps Gogs Coffee dari CID <code className="rounded bg-cream px-1">{settings.cid}</code>.
+          {/* Info Link Smart QR Terpadu (/qr) */}
+          <div className="mt-5 rounded-xl border border-sentiment-pos/30 bg-sentiment-posBg/50 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sentiment-pos">
+                <ShieldCheck className="h-4 w-4" />
+                <span>Smart QR Pelacak Pengunjung Aktif (1 Jenis QR)</span>
+              </span>
+            </div>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-espresso-muted">
+              QR Code pada poster mengarah ke <strong>Halaman Sapaan Gogs Coffee</strong> untuk mencatat perangkat &amp; nama opsional pengunjung sebelum membuka Google Maps:
             </p>
-
-            <input
-              type="url"
-              value={qrInput}
-              onChange={(e) => setQrInput(e.target.value)}
-              placeholder={`Kosong = fallback otomatis ke ${settings.mapsUrl}`}
-              className="mt-2.5 w-full rounded-xl border border-cream-border bg-cream/60 px-3.5 py-2 text-xs font-medium text-espresso focus:border-caramel focus:bg-white focus:outline-none"
-            />
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-espresso px-3.5 py-2 text-xs font-bold text-white transition hover:bg-espresso-light disabled:opacity-60"
-              >
-                <Save className="h-3.5 w-3.5" />
-                <span>{saving ? 'Menyimpan...' : 'Simpan URL QR'}</span>
-              </button>
-
+            <div className="mt-2 break-all rounded-lg border border-cream-border bg-white px-2.5 py-1.5 font-mono text-[11px] font-semibold text-maroon">
+              {smartQrEntryUrl}
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-cream-border bg-white px-3 py-2 text-xs font-semibold text-espresso hover:border-caramel"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cream-border bg-white px-3 py-1.5 text-xs font-semibold text-espresso hover:border-caramel"
               >
                 {copied ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-sentiment-pos" />
-                    <span className="text-sentiment-pos">Tersalin!</span>
+                    <span className="text-sentiment-pos">Link QR Tersalin!</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5 text-caramel" />
-                    <span>Salin Link Aktif</span>
+                    <span>Salin Link QR</span>
                   </>
                 )}
               </button>
 
               <a
-                href={effectiveTarget}
+                href="/qr"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-cream-border bg-white px-3 py-2 text-xs font-semibold text-maroon hover:border-caramel"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-espresso px-3 py-1.5 text-xs font-bold text-white hover:bg-espresso-light"
               >
-                <span>Uji Buka Link</span>
+                <span>Uji Buka Halaman Sapaan (/qr)</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
-          </form>
+          </div>
+
+          {/* Form URL Target Akhir Google Maps (Khusus Admin) */}
+          {isAdmin && (
+            <form onSubmit={handleSaveUrl} className="mt-5 border-t border-cream-border pt-5">
+              <label className="block text-xs font-bold text-espresso">
+                Link Tujuan Akhir Google Maps (<code className="text-maroon">GOOGLE_REVIEW_QR_URL</code>)
+              </label>
+              <p className="mt-1 text-[11.5px] text-espresso-muted">
+                Tujuan setelah pengunjung menekan tombol lanjut di Halaman Sapaan. Jika dikosongkan, sistem otomatis membuka <strong>form Tulis Ulasan langsung</strong> (<code className="rounded bg-cream px-1">writereview?placeid=ChIJ...</code>) untuk Gogs Coffee.
+              </p>
+
+              <input
+                type="url"
+                value={qrInput}
+                onChange={(e) => setQrInput(e.target.value)}
+                placeholder={`Otomatis: ${settings.qrTargetUrl}`}
+                className="mt-2.5 w-full rounded-xl border border-cream-border bg-cream/60 px-3.5 py-2 text-xs font-medium text-espresso focus:border-caramel focus:bg-white focus:outline-none"
+              />
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-maroon px-3.5 py-2 text-xs font-bold text-white transition hover:bg-maroon-dark disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>{saving ? 'Menyimpan...' : 'Simpan Tujuan Maps'}</span>
+                </button>
+
+                <a
+                  href={finalMapsDestination}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-cream-border bg-white px-3 py-2 text-xs font-semibold text-maroon hover:border-caramel"
+                >
+                  <span>Cek Form Tulis Ulasan</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Kartu Statistik & Riwayat Scan QR Pengunjung Asli vs Langsung GMaps */}
+        <div className="rounded-2xl border border-cream-border bg-white p-5 shadow-card">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-espresso">
+              <Smartphone className="h-4 w-4 text-maroon" />
+              <span>Statistik Pengunjung Scan QR vs Langsung GMaps</span>
+            </div>
+            {isAdmin && qrStats.totalScans > 0 && (
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={handleClearScans}
+                className="inline-flex items-center gap-1 rounded-lg border border-cream-border bg-cream px-2 py-1 text-[10.5px] font-semibold text-espresso-muted hover:border-maroon hover:text-maroon"
+                title="Hapus riwayat uji coba scan QR"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Reset Tes</span>
+              </button>
+            )}
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-xl border border-cream-border bg-cream/60 p-2.5">
+              <div className="text-[10.5px] font-semibold text-espresso-muted">Total Scan QR</div>
+              <div className="mt-0.5 text-lg font-extrabold text-espresso">{qrStats.totalScans}</div>
+              <div className="text-[10px] font-semibold text-sentiment-pos">+{qrStats.todayScans} hari ini</div>
+            </div>
+            <div className="rounded-xl border border-cream-border bg-cream/60 p-2.5">
+              <div className="text-[10.5px] font-semibold text-espresso-muted">Check-in Nama</div>
+              <div className="mt-0.5 text-lg font-extrabold text-maroon">{qrStats.namedCheckins}</div>
+              <div className="text-[10px] text-espresso-muted">{qrStats.continuedToMaps} lanjut Maps</div>
+            </div>
+            <div className="rounded-xl border border-sentiment-pos/30 bg-sentiment-posBg/60 p-2.5">
+              <div className="text-[10.5px] font-semibold text-sentiment-pos">Ulasan Scan QR</div>
+              <div className="mt-0.5 text-lg font-extrabold text-sentiment-pos">
+                {qrStats.matchedReviewsVerified + qrStats.matchedReviewsTime}
+              </div>
+              <div className="text-[10px] text-sentiment-pos">
+                {qrStats.matchedReviewsVerified} nama • {qrStats.matchedReviewsTime} waktu
+              </div>
+            </div>
+            <div className="rounded-xl border border-cream-border bg-cream/60 p-2.5">
+              <div className="text-[10.5px] font-semibold text-espresso-muted">Langsung GMaps</div>
+              <div className="mt-0.5 text-lg font-extrabold text-espresso">{qrStats.directReviews}</div>
+              <div className="text-[10px] text-espresso-muted">tanpa scan QR</div>
+            </div>
+          </div>
+
+          {/* 5 Aktivitas Scan QR Terakhir */}
+          <div className="mt-4 border-t border-cream-border pt-3">
+            <div className="text-[11px] font-bold text-espresso">Riwayat Scan QR Terbaru</div>
+            {qrStats.recentScans.length === 0 ? (
+              <p className="mt-1.5 text-[11.5px] text-espresso-muted">
+                Belum ada scan QR tercatat. Klik tombol <strong>Uji Buka Halaman Sapaan (/qr)</strong> di atas atau scan poster dengan kamera HP di Wi-Fi yang sama untuk melihat pelacakan <em>real-time</em>.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-1.5">
+                {qrStats.recentScans.slice(0, 5).map((s) => (
+                  <li
+                    key={s.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-cream-border bg-cream/40 px-3 py-2 text-[11.5px]"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-bold text-espresso">
+                        {s.visitor_name ? s.visitor_name : 'Pengunjung (Tanpa Isi Nama)'}
+                      </div>
+                      <div className="text-[10.5px] text-espresso-muted">
+                        {s.device_type} • {formatRelativeSync(s.scanned_at)}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        s.visitor_name
+                          ? 'bg-sentiment-posBg text-sentiment-pos'
+                          : s.continued_at
+                            ? 'bg-caramel-light text-maroon'
+                            : 'bg-cream text-espresso-muted'
+                      }`}
+                    >
+                      {s.visitor_name ? 'Check-in Nama' : s.continued_at ? 'Lanjut Maps' : 'Baru Scan'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
         {/* Penjelasan Alur Integrasi QR → Real-Time Dashboard */}
