@@ -149,9 +149,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [importBusy, setImportBusy] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
 
-  // Simulasi Real-Time
+  // Uji Diagnostik Real-Time
   const [showCustomSim, setShowCustomSim] = useState(false);
-  const [simAuthor, setSimAuthor] = useState('Mahasiswa Penguji');
+  const [simAuthor, setSimAuthor] = useState('Pelanggan Uji Coba');
   const [simRating, setSimRating] = useState(5);
   const [simText, setSimText] = useState(
     'Kopi susu gula arennya enak banget, WiFi kenceng dan colokan banyak buat nugas malam, cuma parkir motor agak sempit.'
@@ -319,7 +319,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Smart Hybrid Apify — Otomatis Tarik Teks Review Baru (Sort: Newest)
               </h1>
               <p className="text-xs text-espresso-muted">
-                Playwright lokal (Rp 0) memantau perubahan jumlah ulasan tiap {settings.intervalMinutes} menit. <strong>Apify hanya dipanggil otomatis saat terdeteksi review baru masuk</strong> (hemat kredit gratis \$5/bulan).
+                Sistem memantau perubahan jumlah ulasan setiap {settings.intervalMinutes} menit. <strong>Sinkronisasi Apify hanya dipanggil saat terdeteksi ulasan baru masuk</strong> pada profil Google Maps.
               </p>
             </div>
           </div>
@@ -648,7 +648,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </form>
         </div>
 
-        {/* Kolom Kanan (6/12): Mode Demo Presentasi Kuliah + Log 5 Aktivitas Terakhir */}
+        {/* Kolom Kanan (6/12): Diagnostik Real-Time + Log 5 Aktivitas Terakhir */}
         <div className="space-y-6 xl:col-span-6">
           <div className="rounded-2xl border border-cream-border bg-white p-6 shadow-card">
             <div className="flex items-center gap-3">
@@ -657,10 +657,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-espresso">
-                  Pengaman Demo Presentasi Kuliah (SSE Real-Time)
+                  Diagnostik &amp; Uji Notifikasi Real-Time
                 </h2>
                 <p className="text-xs text-espresso-muted">
-                  Uji aliran ulasan masuk secara real-time lewat SQLite → NLP Lokal → SSE (<code className="rounded bg-cream px-1">/api/stream</code>)
+                  Verifikasi koneksi aliran data ulasan masuk dan pemrosesan sentimen otomatis
                 </p>
               </div>
             </div>
@@ -673,7 +673,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-maroon to-[#942923] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:opacity-95 disabled:opacity-60"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Simulasi Ulasan Baru (Demo Real-Time)</span>
+                <span>Kirim Ulasan Uji Coba</span>
               </button>
 
               <button
@@ -681,7 +681,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => setShowCustomSim((v) => !v)}
                 className="rounded-xl border border-cream-border bg-cream px-3.5 py-2.5 text-xs font-bold text-espresso transition hover:border-caramel"
               >
-                {showCustomSim ? 'Tutup Form Kustom' : 'Tulis Ulasan Uji Coba Sendiri'}
+                {showCustomSim ? 'Tutup Form Kustom' : 'Uji Teks Kustom'}
               </button>
             </div>
 
@@ -749,22 +749,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-cream-border pt-4 text-xs">
               <div className="text-espresso-muted">
-                Isi DB saat ini:{' '}
-                <strong className="text-espresso">{analytics.sourceCounts.live} Live</strong> ·{' '}
-                <strong className="text-maroon">{analytics.sourceCounts.simulasi} Simulasi</strong> ·{' '}
-                <strong className="text-caramel">{analytics.sourceCounts.seed} Demo Seed</strong>
+                Status data tersimpan:{' '}
+                <strong className="text-espresso">{analytics.sourceCounts.live} Google Maps</strong>
+                {analytics.sourceCounts.simulasi > 0 && (
+                  <>
+                    {' · '}
+                    <strong className="text-maroon">{analytics.sourceCounts.simulasi} Uji Internal</strong>
+                  </>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onLoadDemoSeed}
-                  className="inline-flex items-center gap-1 rounded-lg border border-cream-border bg-white px-2.5 py-1.5 text-[11px] font-bold text-espresso hover:border-caramel"
-                >
-                  <Database className="h-3 w-3 text-caramel" />
-                  <span>Muat Dataset Demo (38)</span>
-                </button>
-
                 {(analytics.sourceCounts.simulasi > 0 || analytics.sourceCounts.seed > 0) && (
                   <button
                     type="button"

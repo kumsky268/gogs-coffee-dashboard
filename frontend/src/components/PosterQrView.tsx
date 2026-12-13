@@ -689,16 +689,16 @@ export const PosterQrView: React.FC<PosterQrViewProps> = ({
           </div>
           <ol className="mt-3 space-y-2.5 text-xs leading-relaxed text-espresso-muted">
             <li>
-              <strong className="text-espresso">1. Scan di Kasir / Meja:</strong> Pelanggan memindai Poster QR Gogs Coffee dan menulis ulasan di Google Maps.
+              <strong className="text-espresso">1. Scan di Meja Kasir:</strong> Pelanggan memindai Poster QR Gogs Coffee, mengisi nama opsional pada Halaman Sapaan, lalu menulis ulasan di Google Maps.
             </li>
             <li>
-              <strong className="text-espresso">2. Background Scraper Gratis:</strong> Playwright membaca profil CID <code className="rounded bg-cream px-1">{settings.cid}</code> setiap {settings.intervalMinutes} menit (atau seketika saat tombol <em>Sync Sekarang</em> ditekan).
+              <strong className="text-espresso">2. Sinkronisasi Otomatis Terjadwal:</strong> Sistem memeriksa pembaruan profil Google Maps setiap {settings.intervalMinutes} menit (atau seketika saat tombol <em>Sync Sekarang</em> ditekan).
             </li>
             <li>
-              <strong className="text-espresso">3. Deduplikasi &amp; NLP Lokal:</strong> Ulasan baru disimpan ke SQLite, dianalisis sentimen &amp; 5 aspeknya menggunakan lexicon Bahasa Indonesia/Inggris tanpa biaya API.
+              <strong className="text-espresso">3. Klasifikasi Sentimen &amp; 5 Aspek:</strong> Setiap ulasan baru dianalisis otomatis berdasarkan polaritas sentimen, kata kunci populer, dan lima aspek layanan kedai kopi.
             </li>
             <li>
-              <strong className="text-espresso">4. Push Real-Time SSE:</strong> Server memancarkan event melalui <code className="rounded bg-cream px-1">/api/stream</code> sehingga kartu ulasan langsung muncul di posisi paling atas dengan notifikasi toast.
+              <strong className="text-espresso">4. Pembaruan Real-Time:</strong> Ulasan baru beserta penanda pengunjung QR langsung muncul di urutan teratas dashboard secara otomatis tanpa memuat ulang halaman.
             </li>
           </ol>
         </div>

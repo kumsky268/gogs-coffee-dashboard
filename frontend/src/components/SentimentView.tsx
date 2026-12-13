@@ -170,11 +170,11 @@ export const SentimentView: React.FC<SentimentViewProps> = ({
         </div>
       </div>
 
-      {/* Penjelasan Metodologi NLP Lokal (Untuk Sidang / Presentasi Kuliah) */}
+      {/* Penjelasan Mesin Analisis Sentimen & Pemetaan Aspek */}
       <div className="rounded-2xl border border-cream-border bg-white p-5 shadow-card">
         <div className="flex items-center gap-2 text-sm font-extrabold text-espresso">
           <BookOpen className="h-4 w-4 text-caramel" />
-          <span>Metodologi Hybrid Lexicon NLP Lokal (Biaya Rp 0 — Tanpa API Eksternal)</span>
+          <span>Cara Kerja Analisis Sentimen &amp; Pemetaan Aspek Otomatis</span>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 text-xs leading-relaxed text-espresso-muted md:grid-cols-3">
           <div className="rounded-xl bg-cream/70 p-3.5">

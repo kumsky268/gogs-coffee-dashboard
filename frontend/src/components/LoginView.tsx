@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, Eye, EyeOff, KeyRound, Lock, LogIn, ShieldCheck, User, UserPlus } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, KeyRound, Lock, LogIn, User, UserPlus } from 'lucide-react';
 import { loginAccountApi, registerUserAccountApi } from '../api';
 import type { AccountUser } from '../types';
 import { BotanicalSprig, GogsBadgeLogo } from './BrandDecor';
@@ -33,18 +33,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       setError((err as Error).message);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const quickFill = (role: 'admin' | 'user') => {
-    setMode('login');
-    setError(null);
-    if (role === 'admin') {
-      setUsername('admin');
-      setPassword('gogsadmin123');
-    } else {
-      setUsername('user');
-      setPassword('gogsuser123');
     }
   };
 
@@ -161,7 +149,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder={mode === 'login' ? 'Masukkan username (admin / user)' : 'Contoh: staf_gogs'}
+                    placeholder={mode === 'login' ? 'Masukkan username akun' : 'Contoh: staf_gogs'}
                     className="w-full rounded-xl border border-cream-border bg-cream/50 py-2 pl-9 pr-3 text-xs font-semibold text-espresso focus:border-maroon focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -193,7 +181,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
               {mode === 'register' && (
                 <div className="rounded-xl bg-cream/80 px-3 py-2 text-[11px] leading-snug text-espresso-muted">
-                  Akun pendaftaran mandiri akan berstatus <strong>User (Viewer)</strong> untuk melihat grafik analitik &amp; mengunduh laporan CSV tanpa mengubah pengaturan sistem.
+                  Akun baru akan terdaftar dengan akses <strong>Staf / Viewer</strong> untuk memantau analitik ulasan &amp; mengunduh laporan CSV.
                 </div>
               )}
 
@@ -208,39 +196,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     ? 'Memproses...'
                     : mode === 'login'
                       ? 'Masuk ke Dashboard'
-                      : 'Daftar & Masuk sebagai User'}
+                      : 'Daftar & Masuk'}
                 </span>
               </button>
             </form>
-
-            {/* Tombol Isi Cepat untuk Kemudahan Presentasi / Demo Kuliah */}
-            <div className="mt-4 border-t border-cream-border pt-3.5">
-              <div className="text-[11px] font-bold text-espresso-muted">
-                Akses Cepat Demo Presentasi:
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => quickFill('admin')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-maroon/30 bg-maroon-soft px-2.5 py-1.5 text-[11px] font-bold text-maroon transition hover:bg-maroon hover:text-white"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Isi Akun Admin</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickFill('user')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cream-border bg-cream px-2.5 py-1.5 text-[11px] font-bold text-espresso transition hover:border-caramel"
-                >
-                  <User className="h-3.5 w-3.5 text-caramel" />
-                  <span>Isi Akun User</span>
-                </button>
-              </div>
-            </div>
           </div>
 
           <div className="mt-4 text-[11px] font-medium text-espresso-muted">
-            Halaman Scan Pelanggan (<a href="/qr" className="font-bold text-maroon underline">/qr</a>) tetap dapat diakses langsung tanpa login.
+            @gogs.coffee • Karang Tengah, Kota Tangerang
           </div>
         </div>
       </div>

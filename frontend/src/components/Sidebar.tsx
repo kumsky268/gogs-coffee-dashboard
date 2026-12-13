@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   BarChart3,
-  Coffee,
   Hash,
   LayoutDashboard,
   LogOut,
@@ -10,7 +9,6 @@ import {
   QrCode,
   Settings,
   ShieldCheck,
-  Sparkles,
   User,
   X,
 } from 'lucide-react';
@@ -73,15 +71,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }}
         />
 
-        {/* Brand Header */}
-        <div className="relative flex items-center justify-between border-b border-white/10 px-5 py-5">
+        {/* Brand Header dengan Logo Resmi Gogs Coffee */}
+        <div className="relative flex items-center justify-between border-b border-white/10 px-4 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cream text-maroon shadow-sm ring-1 ring-caramel/40">
-              <Coffee className="h-5 w-5" />
+            <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded-xl bg-cream px-1.5 py-1 shadow-sm ring-1 ring-caramel/40">
+              <img
+                src="/gogs-logo.png"
+                alt="Logo Gogs Coffee"
+                className="h-8 w-auto object-contain"
+              />
             </div>
             <div>
               <div className="text-sm font-extrabold tracking-wide text-white">GOGS COFFEE</div>
-              <div className="text-[11px] font-medium text-[#D2B9A3]">Review Dashboard</div>
+              <div className="text-[11px] font-medium text-[#D2B9A3]">Review Analytics</div>
             </div>
           </div>
 
@@ -134,8 +136,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </nav>
 
-        {/* Kartu Profil Login (Admin / User) + Tombol Keluar */}
-        <div className="relative border-t border-white/10 px-3.5 pt-3">
+        {/* Kartu Profil Login + Tombol Keluar */}
+        <div className="relative border-t border-white/10 p-3.5">
           <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <div
@@ -150,7 +152,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {currentUser.display_name}
                 </div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-caramel-gold">
-                  {isAdmin ? 'Role: Admin' : 'Role: User (Viewer)'}
+                  {isAdmin ? 'Administrator' : 'Staf / Viewer'}
                 </div>
               </div>
             </div>
@@ -162,28 +164,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
-          </div>
-        </div>
-
-        {/* Footer Info Proyek Kuliah */}
-        <div className="relative p-3.5">
-          <div className="rounded-xl border border-caramel/25 bg-espresso-light/90 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-caramel-gold">
-                Proyek Kuliah
-              </span>
-              <Sparkles className="h-3.5 w-3.5 text-caramel-gold" />
-            </div>
-            <div className="mt-1 text-xs font-semibold text-white">
-              Sistem Informasi • Analisis Review
-            </div>
-            <div className="mt-1 text-[11px] text-[#C8B09A]">
-              @gogs.coffee • Karang Tengah
-            </div>
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-maroon/40 px-2 py-0.5 text-[10.5px] font-medium text-[#F7DFC6]">
-              <span>●</span>
-              <span>100% Lokal • Rp 0 API</span>
-            </div>
           </div>
         </div>
       </aside>

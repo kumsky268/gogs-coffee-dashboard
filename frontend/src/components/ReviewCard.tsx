@@ -121,13 +121,13 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
             }`}
             title={
               review.source === 'live'
-                ? 'Ditarik langsung oleh Playwright Scraper dari Google Maps'
+                ? 'Ulasan terpublikasi dari profil Google Maps Gogs Coffee'
                 : review.source === 'simulasi'
-                  ? 'Disuntikkan melalui fitur Simulasi Ulasan Baru (SSE)'
-                  : 'Data awal (Demo Seed)'
+                  ? 'Ulasan pengujian internal sistem'
+                  : 'Data awal sistem'
             }
           >
-            {review.source === 'live' ? 'Maps Live' : review.source === 'simulasi' ? 'Simulasi SSE' : 'Demo Seed'}
+            {review.source === 'live' ? 'Google Maps' : review.source === 'simulasi' ? 'Uji Internal' : 'Data Awal'}
           </span>
         </div>
 

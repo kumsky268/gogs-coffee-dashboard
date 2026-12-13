@@ -38,7 +38,7 @@ const TAB_TITLES: Record<NavTab, string> = {
   kata_kunci: 'Kata Kunci & Topik Populer',
   aspek: 'Analisis 5 Aspek Coffee Shop',
   poster_qr: 'Poster QR Review Kasir',
-  pengaturan: 'Pengaturan Scraper & Mode Demo',
+  pengaturan: 'Pengaturan Sistem & Integrasi',
 };
 
 export const Topbar: React.FC<TopbarProps> = ({

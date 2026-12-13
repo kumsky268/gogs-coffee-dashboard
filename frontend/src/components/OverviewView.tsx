@@ -96,32 +96,32 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               Dashboard Review Google Maps — Gogs Coffee
             </h1>
             <p className="mt-1 text-xs font-medium text-espresso-muted sm:text-[13px]">
-              Analisis Ulasan & Sentimen Pelanggan Real-Time • Proyek Kuliah Sistem Informasi (Biaya Operasional Rp 0)
+              Analisis Ulasan &amp; Sentimen Pelanggan Real-Time • Karang Tengah, Kota Tangerang
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Badge Indikator Sumber Data (Wajib sesuai spesifikasi) */}
+            {/* Badge Indikator Sumber Data */}
             {dataSource === 'live' ? (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-sentiment-pos/30 bg-sentiment-posBg px-3 py-1 text-xs font-bold text-sentiment-pos"
-                title={`Data ditarik langsung dari Google Maps CID ${settings.cid} oleh Playwright Scraper`}
+                title={`Terhubung ke profil resmi Google Maps Gogs Coffee (CID ${settings.cid})`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Sumber: Live Scraper ({sourceCounts.live} ulasan Maps{sourceCounts.simulasi > 0 ? ` + ${sourceCounts.simulasi} simulasi` : ''})</span>
+                <span>Google Maps Terhubung ({sourceCounts.live} ulasan)</span>
               </span>
             ) : dataSource === 'seed' ? (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-caramel/40 bg-caramel-light px-3 py-1 text-xs font-bold text-maroon"
-                title="Database menggunakan data awal (Demo Seed) karena scraping pertama belum berhasil"
+                title="Menggunakan data awal cadangan"
               >
                 <Database className="h-3.5 w-3.5" />
-                <span>Sumber: Demo Seed ({sourceCounts.seed} ulasan)</span>
+                <span>Data Cadangan ({sourceCounts.seed} ulasan)</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-maroon/25 bg-maroon-soft px-3 py-1 text-xs font-bold text-maroon">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Sumber: Mode Simulasi ({sourceCounts.simulasi} ulasan)</span>
+                <span>Data Pengujian ({sourceCounts.simulasi} ulasan)</span>
               </span>
             )}
 
@@ -294,10 +294,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        {/* KPI 4: Status Sinkronisasi / Ulasan Terpantau */}
+        {/* KPI 4: Status Sinkronisasi / Total Ulasan Teranalisis */}
         <div className="rounded-2xl border border-cream-border bg-white p-5 shadow-card">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-espresso-muted">Ulasan Terpantau (SQLite)</span>
+            <span className="text-xs font-bold text-espresso-muted">Total Ulasan Teranalisis</span>
             <Activity className="h-4 w-4 text-maroon" />
           </div>
 
@@ -322,19 +322,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-espresso-muted">
             <span>
-              Sync: <strong className="text-espresso">{formatRelativeSync(syncState?.lastLog?.finished_at)}</strong>
+              Sync terakhir: <strong className="text-espresso">{formatRelativeSync(syncState?.lastLog?.finished_at)}</strong>
             </span>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={onQuickSimulate}
-                className="inline-flex items-center gap-1 rounded-lg bg-maroon-soft px-2 py-1 text-[10.5px] font-bold text-maroon transition hover:bg-maroon hover:text-white"
-                title="Suntikkan 1 ulasan simulasi via SSE untuk demo real-time"
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>+ Simulasi SSE</span>
-              </button>
-            )}
           </div>
         </div>
       </section>
@@ -849,7 +838,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 Tidak ada ulasan yang cocok dengan filter saat ini
               </p>
               <p className="mt-1 text-xs text-espresso-muted">
-                Coba ubah kata kunci pencarian, tab sentimen, atau tekan tombol Simulasi SSE untuk menguji aliran data real-time.
+                Coba ubah kata kunci pencarian, rentang waktu, atau tab filter sentimen di atas.
               </p>
             </div>
           ) : (

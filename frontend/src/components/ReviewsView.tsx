@@ -1,5 +1,5 @@
 import React from 'react';
-import { Filter, Globe, MessageSquareQuote, QrCode, RotateCcw, Sparkles, Star } from 'lucide-react';
+import { Filter, Globe, MessageSquareQuote, QrCode, RotateCcw, Star } from 'lucide-react';
 import { ASPECT_LABELS } from '../api';
 import type { AspectKey, QrStats, Review, Sentiment, SettingsPayload } from '../types';
 import { ReviewCard } from './ReviewCard';
@@ -80,17 +80,6 @@ export const ReviewsView: React.FC<ReviewsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={onQuickSimulate}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-maroon-soft px-3 py-1.5 text-xs font-bold text-maroon transition hover:bg-maroon hover:text-white"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Simulasi Ulasan Baru</span>
-              </button>
-            )}
-
             {hasActiveFilter && (
               <button
                 type="button"

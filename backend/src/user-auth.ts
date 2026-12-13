@@ -52,7 +52,12 @@ const TOKEN_TTL_MS = 7 * 24 * 3_600_000; // 7 hari
 /** Inisialisasi akun default Admin & User jika tabel users masih kosong. */
 export function ensureDefaultAccounts(): void {
   const countRow = db.prepare('SELECT COUNT(*) c FROM users').get() as { c: number };
-  if (countRow.c > 0) return;
+  if (countRow.c > 0) {
+    db.prepare(
+      "UPDATE users SET display_name = 'Staf Operasional' WHERE username = 'user' AND display_name = 'Pengunjung Analitik (User)'"
+    ).run();
+    return;
+  }
 
   const now = new Date().toISOString();
   const adminPass = (process.env.ADMIN_DEFAULT_PASSWORD || 'gogsadmin123').trim();
@@ -73,7 +78,7 @@ export function ensureDefaultAccounts(): void {
 
   stmt.run({
     username: 'user',
-    display_name: 'Pengunjung Analitik (User)',
+    display_name: 'Staf Operasional',
     role: 'user',
     password_hash: hashPassword(userPass),
     created_at: now,
