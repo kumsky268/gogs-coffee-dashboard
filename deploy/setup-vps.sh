@@ -22,10 +22,64 @@ else
   echo "[1/7] Swap Memory sudah aktif."
 fi
 
-# 2. Update sistem & install paket dasar + Nginx
-echo "[2/7] Menginstal paket sistem dasar & Nginx..."
+# 2. Matikan apache2 bawaan (jika ada) & siapkan konfigurasi Nginx IPv4 murni (IDCloudHost VM sering tanpa IPv6)
+echo "[2/7] Menyiapkan paket sistem dasar & memperbaiki konfigurasi Nginx..."
+sudo systemctl stop apache2 >/dev/null 2>&1 || true
+sudo systemctl disable apache2 >/dev/null 2>&1 || true
+
+sudo mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
+sudo rm -f /etc/nginx/sites-enabled/default
+if [ -f /etc/nginx/sites-available/default ]; then
+  sudo sed -i '/\[::\]:80/d' /etc/nginx/sites-available/default || true
+fi
+
+sudo tee /etc/nginx/sites-available/gogs-coffee >/dev/null <<'EOF'
+server {
+    listen 80 default_server;
+    server_name _;
+
+    client_max_body_size 20M;
+
+    # Khusus endpoint Real-Time Server-Sent Events (/api/stream) tanpa buffering
+    location /api/stream {
+        proxy_pass http://127.0.0.1:3001/api/stream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding off;
+        proxy_read_timeout 86400s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+EOF
+sudo ln -sf /etc/nginx/sites-available/gogs-coffee /etc/nginx/sites-enabled/gogs-coffee
+sudo dpkg --configure -a || true
+
 sudo apt-get update -y
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y curl git build-essential python3 nginx ca-certificates gnupg
+if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y curl git build-essential python3 nginx ca-certificates gnupg; then
+  echo "      Menyelesaikan konfigurasi Nginx tanpa IPv6..."
+  sudo rm -f /etc/nginx/sites-enabled/default
+  if [ -f /etc/nginx/sites-available/default ]; then
+    sudo sed -i '/\[::\]:80/d' /etc/nginx/sites-available/default || true
+  fi
+  sudo ln -sf /etc/nginx/sites-available/gogs-coffee /etc/nginx/sites-enabled/gogs-coffee
+  sudo dpkg --configure -a
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -f -y
+fi
 
 # 3. Install Node.js 22 LTS & PM2
 if ! command -v node >/dev/null 2>&1 || [ "$(node -v | cut -d. -f1 | tr -d 'v')" -lt 20 ]; then
@@ -93,43 +147,8 @@ fi
 pm2 save
 sudo env PATH="$PATH" pm2 startup systemd -u "$USER" --hp "$HOME" >/dev/null 2>&1 || true
 
-# 7. Konfigurasi Nginx Reverse Proxy (Port 80 -> Port 3001, mendukung Real-Time SSE penuh)
-echo "[7/7] Mengonfigurasi Nginx Reverse Proxy..."
-sudo tee /etc/nginx/sites-available/gogs-coffee >/dev/null <<'EOF'
-server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name _;
-
-    client_max_body_size 20M;
-
-    # Khusus endpoint Real-Time Server-Sent Events (/api/stream) tanpa buffering
-    location /api/stream {
-        proxy_pass http://127.0.0.1:3001/api/stream;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_buffering off;
-        proxy_cache off;
-        chunked_transfer_encoding off;
-        proxy_read_timeout 86400s;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:3001;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-EOF
-
+# 7. Aktifkan & Restart Nginx Reverse Proxy (Port 80 -> Port 3001, mendukung Real-Time SSE penuh)
+echo "[7/7] Mengaktifkan Nginx Reverse Proxy..."
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo ln -sf /etc/nginx/sites-available/gogs-coffee /etc/nginx/sites-enabled/gogs-coffee
 sudo nginx -t
