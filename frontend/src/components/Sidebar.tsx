@@ -59,7 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-espresso text-[#F7EDE2] transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-espresso text-[#F7EDE2] transition-transform duration-200 lg:fixed lg:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
